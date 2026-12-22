@@ -143,7 +143,7 @@ def create_app(database=None, clock=time.time):
     database = database or os.environ.get("TWIGGY_DATABASE", "twiggy.db")
     bearer = HTTPBearer(auto_error=False)
     origins = os.environ.get("TWIGGY_ALLOWED_ORIGINS", "").split(",")
-    server = mcp_server.build_server(database)
+    server = mcp_server.build_server(database, clock)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
     @asynccontextmanager

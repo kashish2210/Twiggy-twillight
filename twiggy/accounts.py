@@ -476,7 +476,8 @@ def replace_profile(connection, user_id, profile):
     Returns
     -------
     None
-        The next read shows the new profile.
+        The next read shows the new profile. Any order preview must be repeated,
+        even if the profile is later changed back.
 
     Raises
     ------
@@ -496,3 +497,4 @@ def replace_profile(connection, user_id, profile):
     """
     with connection:
         _write_profile(connection, user_id, profile)
+        connection.execute("DELETE FROM confirmations WHERE user_id = ?", (user_id,))

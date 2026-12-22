@@ -1,9 +1,9 @@
 MCP server
 ==========
 
-An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. Four of the
+An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. Five of the
 eight planned tools work today: ``search_restaurants``, ``get_menu``,
-``add_to_cart`` and ``view_cart``. The others are listed in the
+``add_to_cart``, ``view_cart`` and ``preview_order``. The others are listed in the
 :doc:`ordering contract <tools>`.
 
 Connect a client
@@ -75,6 +75,13 @@ Tools: add_to_cart and view_cart
 ``replace_dish_id``, ``restaurant_id``, ``replace_cart``, ``diet``,
 ``exclude_allergens`` and ``max_total``. ``view_cart`` takes no arguments. Both
 return the whole cart. :doc:`cart` has examples and refusals.
+
+Tool: preview_order
+-------------------
+
+``preview_order`` takes no arguments. It returns the cart with ``deliver_to``,
+``confirmation_id``, ``expires_in_seconds`` and ``second_approval_required``. It
+does not place an order. :doc:`approval` explains when the ID stops working.
 
 Connection rules
 ----------------

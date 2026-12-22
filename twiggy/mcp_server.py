@@ -4,6 +4,7 @@ The HTTP application authenticates every request before it reaches this server.
 Tools take the acting user from that check and never from an argument.
 """
 import base64
+import time
 from contextlib import closing
 from pathlib import Path
 from typing import Annotated, Literal
@@ -15,7 +16,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Icon, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from twiggy import accounts, cart, catalogue, eligibility, search
+from twiggy import accounts, approval, cart, catalogue, eligibility, search
 from twiggy.database import open_database
 
 LOGO = Path(__file__).with_name("static") / "logo.svg"
@@ -155,18 +156,30 @@ class Cart(BaseModel):
     notices: list[str] = Field(description="Tell the user about these and get their agreement.")
 
 
+class Preview(Cart):
+    """Return the exact offer for the user to approve."""
+
+    deliver_to: str
+    confirmation_id: str = Field(description="Use only after the user approves this exact offer.")
+    expires_in_seconds: int
+    second_approval_required: bool = Field(
+        description="True above ₹2,000. The user must then approve twice, in separate replies.")
+
+
 def acting_user(context):
     """Return the user ID set by the bearer check on this HTTP request."""
     return context.request_context.request.state.user_id
 
 
-def build_server(database):
+def build_server(database, clock=time.time):
     """Create the MCP server and register its tools.
 
     Parameters
     ----------
     database : str or pathlib.Path
         SQLite file already set up by :func:`twiggy.database.open_database`.
+    clock : callable, optional
+        Returns Unix time in seconds. Tests replace it to check expiry.
 
     Returns
     -------
@@ -290,6 +303,22 @@ def build_server(database):
         """Show the user's cart with quantities, prices, total and estimated delivery time."""
         with closing(open_database(database, create=False)) as connection:
             return Cart.model_validate(cart.view_cart(connection, acting_user(context)))
+
+    @server.tool(title="Preview order", annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+    def preview_order(context: Context) -> Preview:
+        """Show the exact order and return a confirmation ID. This does not place an order.
+
+        Show the user the dishes, quantities, total, delivery place, delivery
+        time and every notice. Then stop and wait for a clear yes in their next
+        message. The ID lasts five minutes and stops working if anything changes.
+        """
+        try:
+            with closing(open_database(database, create=False)) as connection:
+                return Preview.model_validate(approval.preview_order(
+                    connection, acting_user(context), now=clock()))
+        except approval.ApprovalError as error:
+            raise ToolError(str(error)) from None
 
     return server
 

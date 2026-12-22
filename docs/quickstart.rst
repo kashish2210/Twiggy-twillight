@@ -45,7 +45,7 @@ What is available
 The explorer, downloadable data and two :doc:`example functions <api>` work
 without accounts or API keys. The :doc:`catalogue importer <seed>`,
 :doc:`accounts and profiles <accounts>`, the :doc:`MCP server <mcp>`
-with four tools, the
+with five tools, the
 :doc:`diet and allergen rules <eligibility>`, :doc:`search with delivery times
-<discovery>` and the :doc:`cart <cart>` are implemented. Orders and the live
-assistant are planned. A working documentation build tests only this manual.
+<discovery>`, the :doc:`cart <cart>` and :doc:`order previews <approval>` are
+implemented. Placing orders and the live assistant are planned. A working documentation build tests only this manual.

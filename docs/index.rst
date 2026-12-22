@@ -17,6 +17,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    eligibility
    discovery
    cart
+   approval
    tools
    contributing
    history

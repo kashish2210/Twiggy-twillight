@@ -4,8 +4,8 @@ Ordering contract
 .. note::
 
    The evaluator token request works today. See :doc:`accounts`. The ``/mcp``
-   endpoint, ``search_restaurants``, ``get_menu``, ``add_to_cart`` and
-   ``view_cart`` also work. See :doc:`mcp`. The other tools are
+   endpoint, ``search_restaurants``, ``get_menu``, ``add_to_cart``, ``view_cart``
+   and ``preview_order`` also work. See :doc:`mcp`. The other tools are
    planned interfaces from the challenge brief. Their argument schemas, errors and response examples await implementation.
    The documentation server serves static pages only.
 
@@ -51,6 +51,7 @@ MCP tools
      - MCP-05
    * - ``preview_order``
      - Show current terms and issue a confirmation ID without creating an order.
+       :doc:`Available now <approval>`.
      - MCP-06
    * - ``place_order``
      - Require a valid, unexpired confirmation ID for this user and current offer.

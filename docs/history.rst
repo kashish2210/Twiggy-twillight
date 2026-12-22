@@ -169,3 +169,25 @@ DOC-008 · Cart (step 06)
   still applies.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-009 · Preview and approval (step 07)
+----------------------------------------
+
+- **Scope.** Added :doc:`order previews <approval>` with
+  :func:`twiggy.approval.preview_order` and the ``preview_order`` MCP tool.
+  :func:`twiggy.approval.use_confirmation` holds the approval rules that
+  ``place_order`` will call. Saving a profile now cancels a confirmation.
+- **Verification.** On Windows with Python 3.14.6, all 87 tests passed with none
+  skipped. The 13 new tests cover MCP-06 and the approval rules in PAY-01 to
+  PAY-04, with ten parallel uses of one ID. Eight weakened copies (late expiry,
+  another user's ID accepted, second approval at ₹2,000, undone edits ignored,
+  changes ignored, reusable IDs, profile saves ignored, no second approval) each
+  failed the tests. MCP Inspector 2.20.0 previewed ₹343 and ₹2,001 carts and was
+  refused an empty one. The manual passed 165 docstring examples and 187 Sphinx
+  doctests.
+- **Decisions.** The owner agreed to a five-minute confirmation and, above ₹2,000,
+  a second ID that only the first approval can produce.
+- **Limitations.** Nothing can be ordered yet. The server cannot tell whether a
+  person said yes, only that the current ID was used.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

@@ -97,7 +97,8 @@ def view_cart(connection, user_id):
     Parameters
     ----------
     connection : sqlite3.Connection
-        Open application database with no transaction in progress.
+        Open application database. A transaction already in progress is used and
+        left open.
     user_id : int
         User ID from :func:`twiggy.accounts.authenticate`, never from input.
 
@@ -122,6 +123,8 @@ def view_cart(connection, user_id):
     ([], 0, True)
     >>> connection.close()
     """
+    if connection.in_transaction:
+        return _describe(connection, user_id)
     with connection:
         connection.execute("BEGIN")
         return _describe(connection, user_id)

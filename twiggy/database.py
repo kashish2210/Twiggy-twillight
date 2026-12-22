@@ -66,6 +66,13 @@ CREATE TABLE IF NOT EXISTS cart_items (
     position INTEGER NOT NULL,
     PRIMARY KEY (user_id, dish_id)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS confirmations (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    id_hash TEXT NOT NULL UNIQUE,
+    offer_hash TEXT NOT NULL,
+    approvals INTEGER NOT NULL CHECK (approvals IN (0, 1)),
+    expires_at REAL NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY NOT NULL,
     count INTEGER NOT NULL,
