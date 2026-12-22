@@ -248,12 +248,12 @@ def build_server(database, clock=time.time, stage_seconds=orders.STAGE_SECONDS):
             cuisine: Annotated[str | None, Field(
                 max_length=40, description="Restaurant cuisine, for example South Indian.")] = None,
             dish_name: Annotated[NamePart, Field(
-                description="Words in the dish name, for example paneer biryani.")] = None,
+                description="Words in the dish name, for example masala dosa.")] = None,
             restaurant_name: Annotated[NamePart, Field(
                 description="Words in the restaurant name.")] = None,
             max_price: Annotated[int | None, Field(
-                ge=0, description="Highest rupee price for one serving, inclusive. For 'under 300' "
-                "send 299. Omit to use the saved budget.")] = None,
+                ge=0, description="Highest rupee price for one serving, inclusive. For 'under 250' "
+                "send 249. Omit to use the saved budget.")] = None,
             min_rating: Annotated[float, Field(
                 ge=0, le=5, description="Lowest restaurant rating, inclusive.")] = 0,
             min_spice: Annotated[int, Field(
@@ -318,7 +318,7 @@ def build_server(database, clock=time.time, stage_seconds=orders.STAGE_SECONDS):
                 "keeps the old quantity unless you give one.")] = None,
             mode: Annotated[Literal["add", "set"], Field(
                 description="'add' adds servings. 'set' changes a dish already in the cart to exactly "
-                "this quantity, and 0 removes it. Use 'set' for 'make it two'.")] = "add",
+                "this quantity, and 0 removes it. Use 'set' when the user names the new total number.")] = "add",
             replace_dish_id: Annotated[str | None, Field(
                 max_length=20, description="A dish in the cart to swap for dish_id.")] = None,
             restaurant_id: Annotated[str | None, Field(
@@ -329,7 +329,7 @@ def build_server(database, clock=time.time, stage_seconds=orders.STAGE_SECONDS):
             diet: DietLimit = None, exclude_allergens: AllergenLimit = (),
             max_total: Annotated[int | None, Field(
                 ge=0, description="Firm rupee limit for the whole cart, inclusive, when the user states "
-                "one. For 'under 300' send 299.")] = None) -> Cart:
+                "one. For 'under 250' send 249.")] = None) -> Cart:
         """Add a dish to the user's cart, or change, swap or remove one. Never places an order.
 
         Dishes that break the user's diet or allergens, and closed restaurants,
