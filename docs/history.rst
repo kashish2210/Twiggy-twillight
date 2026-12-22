@@ -361,3 +361,32 @@ DOC-017 · First live run, incomplete
 - **Limitations.** The live check must be repeated with credit on the account.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-018 · Local Claude Code and free models
+-------------------------------------------
+
+- **Scope.** Genie can use the Claude Code program on the same computer, for the owner's
+  local tests. OpenRouter stays for deployment, now with a free default model in
+  ``.env.example`` and optional backup models. Added ``tests/client_check.py``.
+- **Verification.** Claude Sonnet, through Claude Code, held the ten live conversations
+  twice. The first run passed 17 of 18 checks. After the corrections below, the second
+  passed all 18. Prices and restaurants in the replies were compared with the dataset.
+  Claude Code also ordered through ``/mcp`` as an outside client, twice: it reported a
+  peanut dish as blocked, showed a preview, and placed one order after a yes.
+  ``nvidia/nemotron-3.5-lightning:free`` passed 17 of 18 before the token correction,
+  and one conversation was repeated after it. All 168 automated tests ran on SQLite: 160
+  passed and the eight that need a PostgreSQL server were skipped. Eleven weakened copies of
+  the new code each failed the tests. The manual build passed.
+- **Corrections.** Sonnet left "(Regular)" out of two dish names, so the prompt now asks
+  for full names. It called a missing restaurant "not open", and now searches the name
+  alone first. The failed check was a cancellation that came after the order's
+  30-second stages had passed, so the check now uses longer stages. Replies cut off at
+  the token limit were shown as complete. They are now retried, and the limit is higher.
+  A stalled OpenRouter call could use the whole turn, and now ends after 40 seconds.
+- **Limitations.** This is a small sample, not a score. Reading the free model's replies
+  found three errors that the checks passed: it denied a dish that was on the menu,
+  named a restaurant that does not exist, and left out allergens it had promised to
+  note. ``recursive/flint-v1.1:free`` did not answer within 90 seconds, and three other
+  free models were busy. PostgreSQL was not tested again.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

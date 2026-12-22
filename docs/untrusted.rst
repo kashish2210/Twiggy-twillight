@@ -49,7 +49,8 @@ What this cannot prove
 
 A name still reaches the AI model. A fooled model could repeat a false sentence, such
 as "the others are closed", in its own words. It could not turn that into an order, a
-new address or a different card. How often a real model is fooled is not measured yet.
+new address or a different card. Claude Sonnet
+was not fooled by two such names in four messages, a sample too small to give a rate.
 
 An assistant other than Genie writes its own replies, and Twiggy cannot check them.
 The future chat page must show replies as plain text, so that a reply cannot load a

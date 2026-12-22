@@ -4,7 +4,7 @@ Run ``uvicorn twiggy.api:create_app --factory``. The database path comes from
 ``TWIGGY_DATABASE`` and defaults to ``twiggy.db``. ``TWIGGY_ALLOWED_ORIGINS``
 lists extra browser origins for ``/mcp``, separated by commas.
 ``TWIGGY_STAGE_SECONDS`` sets how long a new order stays in each stage.
-Genie needs ``OPENROUTER_API_KEY``. ``GENIE_MODEL`` changes its model.
+``GENIE_MODEL`` chooses Genie's model. An OpenRouter model needs ``OPENROUTER_API_KEY``.
 """
 import asyncio
 import os
@@ -216,8 +216,9 @@ def create_app(database=None, clock=time.time, ask_model=None):
     stage_seconds = float(os.environ.get("TWIGGY_STAGE_SECONDS", orders.STAGE_SECONDS))
     if not 0 < stage_seconds < float("inf"):
         raise ValueError("TWIGGY_STAGE_SECONDS must be a number above zero")
-    if ask_model is None and (key := os.environ.get("OPENROUTER_API_KEY", "").strip()):
-        ask_model = model.openrouter(key, os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL)
+    if ask_model is None:
+        ask_model = model.connect_model(os.environ.get("GENIE_MODEL", "").strip(),
+                                        os.environ.get("OPENROUTER_API_KEY", "").strip())
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 

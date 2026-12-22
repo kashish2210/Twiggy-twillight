@@ -37,11 +37,11 @@ class Spending(unittest.TestCase):
         for cost in (worst, None, "fail"):
             for together in (1, 10):
                 with self.subTest(cost=cost, together=together):
-                    purse, sent = self.spend(0.2, cost, together=together)
+                    purse, sent = self.spend(0.5, cost, together=together)
                     self.assertTrue(purse.stopped)
-                    self.assertLessEqual(purse.spent, 0.2)
+                    self.assertLessEqual(purse.spent, 0.5)
                     self.assertGreater(sent, 3)
-                    self.assertLessEqual(sent * worst, 0.2)
+                    self.assertLessEqual(sent * worst, 0.5)
                     self.assertAlmostEqual(purse.held, 0)
 
     def test_a_refusal_ends_the_check(self):

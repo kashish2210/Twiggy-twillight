@@ -7,22 +7,51 @@ request. The code decides everything about ordering.
 
 .. note::
 
-   The conversation rules are tested with a scripted stand-in, not a real AI model.
-   How well a real model asks questions and picks dishes is not measured yet. There
-   is no chat page yet, only the requests below.
+   The ordering rules are tested with a scripted stand-in. Ten short conversations
+   with a real model passed, listed under :doc:`history`. That is a small sample, not
+   a full evaluation. There is no chat page yet, only the requests below.
 
 Set up
 ------
 
-Run ``uv run python -m twiggy.setup`` and paste an OpenRouter key when it asks. Every
-message may cost money, so give the key a low credit limit. See :doc:`environment`.
+Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` in
+``.env``. See :doc:`environment`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 30 36
+
+   * - ``GENIE_MODEL``
+     - Needs
+     - Use it for
+   * - ``claude-cli/sonnet``
+     - Claude Code, installed and signed in on this computer
+     - Your own local testing. It uses your Claude plan.
+   * - ``nvidia/nemotron-3.5-lightning:free``, the default
+     - An OpenRouter key
+     - A deployment without model costs. OpenRouter limits free requests.
+   * - ``anthropic/claude-sonnet-5.6``
+     - An OpenRouter key with credit
+     - A paid deployment. Give the key a low credit limit.
+
+Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
 .. code-block:: console
 
    uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000
 
-``GENIE_MODEL`` changes the model. Without a key, chat answers 503 and everything
-else still works.
+Without a model, chat answers 503 and everything else still works.
+
+One message usually takes two or three model requests. In December 2026 OpenRouter
+allowed 20 free requests a minute, and 50 a day for an account that has bought less
+than $10 of credit or 1,000 a day after that. A free model can also be busy, so name up
+to three, separated by commas. OpenRouter tries them in that order. Test each one first,
+because free models differ widely.
+
+The free default is weaker than Claude Sonnet. In its test it denied that a menu had a
+dish which was there, named a restaurant that does not exist, and left out allergens it
+had promised to note. The order card and the diet and allergen rules do not depend on
+the model.
 
 Send a message
 --------------
@@ -132,7 +161,11 @@ Function reference
 
 .. currentmodule:: twiggy.model
 
+.. autofunction:: connect_model
+
 .. autofunction:: openrouter
+
+.. autofunction:: claude_cli
 
 Checks
 ------
@@ -144,10 +177,16 @@ It makes no paid calls. Its scripted model also misbehaves on purpose.
 
    uv run python -m unittest tests.test_genie -v
 
-A small check with the real model costs money. It uses a temporary database, sets aside
-the most each call could cost, and sends nothing that could pass the limit you give in
-dollars. Read the replies yourself, because it checks only what was done.
+A small check holds ten conversations with a real model and a temporary database. Read
+the replies yourself, because it checks only what was done.
 
 .. code-block:: console
 
-   uv run --env-file .env python -m tests.live_check --spend 0.50
+   uv run python -m tests.live_check --model claude-cli/sonnet
+
+With a paid model, it sets aside the most each call could cost, and sends nothing that
+could pass the limit you give in dollars.
+
+.. code-block:: console
+
+   uv run --env-file .env python -m tests.live_check --model anthropic/claude-sonnet-5.6 --spend 0.50

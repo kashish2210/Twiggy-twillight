@@ -6,6 +6,8 @@ asks good questions or picks good dishes. That needs the live evaluation.
 import asyncio
 import json
 import os
+import shutil
+import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -20,7 +22,7 @@ from twiggy import genie, seed
 from twiggy.api import create_app
 from twiggy.database import open_database
 from twiggy.genie import ModelError, read_answer
-from twiggy.model import ADDRESS, openrouter
+from twiggy.model import ADDRESS, claude_cli, connect_model, openrouter
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
@@ -440,6 +442,10 @@ class OpenRouter(unittest.TestCase):
         self.assertEqual(message, {"content": None, "tool_calls": [
             {"id": "a", "type": "function", "function": {"name": "view_cart", "arguments": "{}"}}]})
         self.assertEqual(usage, {"prompt_tokens": 5, "completion_tokens": 2, "cost": 0.01})
+        several = openrouter("k", "a/one:free, b/two:free", transport=httpx2.MockTransport(handler))
+        asyncio.run(several([{"role": "user", "content": "hi"}], []))
+        body = json.loads(sent[1].content)
+        self.assertEqual((body["models"], "model" in body), (["a/one:free", "b/two:free"], False))
 
     def test_faults(self):
         """Each fault is a clean error that never holds the key, and only passing faults are retried."""
@@ -457,16 +463,85 @@ class OpenRouter(unittest.TestCase):
                                (lambda _: httpx2.Response(200, content=b"<html>"), True),
                                (lambda _: httpx2.Response(200, json=[]), True),
                                (lambda _: httpx2.Response(200, json={"choices": []}), True),
+                               (lambda _: httpx2.Response(200, json={"choices": [
+                                   {"finish_reason": "length", "message": {"content": "Here are three: one"}}]}), True),
                                (fail(httpx2.ConnectError("sk-test-secret")), True),
                                (fail(httpx2.ReadTimeout("slow")), True)):
             with self.assertRaises(ModelError) as caught:
                 self.ask(handler)
             self.assertIs(caught.exception.retry, retry, caught.exception)
             self.assertNotIn("secret", str(caught.exception))
+
+        async def stall(request):
+            """Never answer, and ignore the client's own timeout."""
+            await asyncio.sleep(5)
+        with mock.patch("twiggy.model.CALL_SECONDS", 0.05), self.assertRaisesRegex(ModelError, "TimeoutError") as caught:
+            self.ask(stall)
+        self.assertTrue(caught.exception.retry)
         with self.assertRaisesRegex(ModelError, r"\(402\)\. The OpenRouter account or key has no credit left"):
             self.ask(lambda _: httpx2.Response(402, json={}))
         self.assertEqual(self.ask(lambda _: httpx2.Response(200, json=good)),
                          ({"content": "hi"}, {"prompt_tokens": None, "completion_tokens": None, "cost": None}))
+
+
+class ClaudeCode(unittest.TestCase):
+    """Check how Claude Code is started and every kind of bad answer, without running it."""
+
+    def ask(self, result, program="claude.exe"):
+        """Ask with a fake program. Return the answer and what the program was given."""
+        given = {}
+
+        def run(command, **options):
+            """Record the call, then answer or fail."""
+            given.update(options, command=command, files=os.listdir(options["cwd"]),
+                         system=Path(options["cwd"], "system.txt").read_text(encoding="utf-8"))
+            if isinstance(result, Exception):
+                raise result
+            return subprocess.CompletedProcess(command, 0, result if isinstance(result, str) else json.dumps(result), "")
+        messages = [{"role": "system", "content": "Rules ₹"}, {"role": "user", "content": "नमस्ते \"} hi"}]
+        with mock.patch.object(shutil, "which", return_value=program), mock.patch.dict(os.environ, {
+                "OPENROUTER_API_KEY": "sk-test-secret", "TWIGGY_DATABASE": "postgresql://a:secret@h/d",
+                "ANTHROPIC_API_KEY": "secret", "CLAUDE_CONFIG_DIR": "secret"}):
+            return asyncio.run(claude_cli("sonnet", run=run)(messages, [{"name": "view_cart"}])), given
+
+    def test_request_and_answer(self):
+        """It gets the rules, the conversation and no secret, tool or project file. Its proposals become tool calls."""
+        (message, usage), given = self.ask({"is_error": False, "structured_output": {
+            "reply": "", "tool_calls": [{"name": "view_cart", "arguments": {}}]},
+            "usage": {"input_tokens": 1, "cache_read_input_tokens": 2, "cache_creation_input_tokens": 3, "output_tokens": 4}})
+        self.assertEqual((message["content"], message["tool_calls"][0]["function"]), (None, {"name": "view_cart", "arguments": "{}"}))
+        self.assertEqual(usage, {"prompt_tokens": 6, "completion_tokens": 4, "cost": None})
+        command = given["command"]
+        self.assertEqual(command[command.index("--tools") + 1], "")
+        for option in ("--strict-mcp-config", "--safe-mode", "--no-session-persistence"):
+            self.assertIn(option, command)
+        self.assertEqual(given["files"], ["system.txt"])
+        self.assertTrue(given["system"].startswith("Rules ₹"))
+        self.assertEqual(json.loads(given["input"]), [{"role": "user", "content": "नमस्ते \"} hi"}])
+        self.assertNotIn("secret", json.dumps([command, dict(given["env"])]))
+        self.assertFalse(os.path.exists(given["cwd"]))
+
+    def test_faults(self):
+        """Each fault is a clean error, and only passing faults are retried."""
+        for result, retry in ((subprocess.TimeoutExpired("claude", 1), True), (OSError("secret"), False), ("oops", True),
+                              ({"is_error": True, "api_error_status": 401, "result": "secret"}, False),
+                              ({"is_error": True, "api_error_status": 429}, False),
+                              ({"is_error": True, "api_error_status": 529}, True), ({"is_error": False}, True), ([], False)):
+            with self.subTest(str(result)), self.assertRaises(ModelError) as caught:
+                self.ask(result)
+            self.assertIs(caught.exception.retry, retry)
+            self.assertNotIn("secret", str(caught.exception))
+        for program in (None, "C:/npm/claude.CMD"):
+            with self.assertRaisesRegex(ModelError, "not installed"):
+                self.ask({}, program)
+
+    def test_choice(self):
+        """The model's name decides how it is reached."""
+        self.assertIsNone(connect_model("some/model"))
+        self.assertTrue(callable(connect_model("claude-cli/sonnet")))
+        for name in ("claude-cli/", "claude-cli/--help", "claude-cli/a b"):
+            with self.assertRaises(ValueError):
+                connect_model(name)
 
 
 if __name__ == "__main__":

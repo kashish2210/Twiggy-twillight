@@ -66,10 +66,11 @@ Settings
      - PostgreSQL address or SQLite file.
    * - ``OPENROUTER_API_KEY``
      - Asked
-     - Genie's AI model. Give the key a low credit limit.
+     - Genie's AI model through OpenRouter. Give the key a low credit limit.
    * - ``GENIE_MODEL``
-     - ``anthropic/claude-sonnet-5.6``
-     - OpenRouter model ID.
+     - A free model. If empty, ``anthropic/claude-sonnet-5.6``, which is paid
+     - ``claude-cli/sonnet`` for local use, or up to three OpenRouter model IDs. See
+       :doc:`genie`.
    * - ``TWIGGY_STAGE_SECONDS``
      - ``30``
      - Seconds in each order stage.

@@ -65,7 +65,9 @@ confirmation IDs are replaced by labels. If one is still present, nothing is sav
 What it does not prove
 ----------------------
 
-- That an AI model uses the tools well. No model takes part.
+- That an AI model uses the tools well. No model takes part. For that,
+  ``uv run python -m tests.client_check`` lets your own Claude Code order through
+  ``/mcp`` on a temporary server.
 - That a public address works, until the check is run against one.
 - Expired confirmations and restaurants that close after a preview. The automated
   tests cover these with a controlled clock and database.
