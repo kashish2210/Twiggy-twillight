@@ -191,3 +191,25 @@ DOC-009 · Preview and approval (step 07)
   person said yes, only that the current ID was used.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-010 · Place an order (step 08)
+----------------------------------
+
+- **Scope.** Added :doc:`order placement <orders>` with
+  :func:`twiggy.orders.place_order` and the ``place_order`` MCP tool. The approval
+  check, the saved order and the emptied cart share one transaction.
+- **Verification.** On Windows with Python 3.14.6, all 101 tests passed with none
+  skipped. The 14 new tests cover MCP-07, PAY-01 to PAY-07 and the placement parts
+  of SAFE-02, SHOP-07 and AUTH-05. Ten simultaneous placements for each of 20
+  carts gave one order per cart. Seven weakened copies (retries not recognised,
+  another user's order returned, no write lock, cart kept, second approval
+  skipped, two transactions, test clock ignored) each failed the tests. MCP
+  Inspector 2.20.0 placed ₹343 and ₹2,001 orders, got the same order from a retry
+  and was refused an invented ID. The manual passed 183 docstring examples and 205
+  Sphinx doctests.
+- **Decisions.** The owner agreed that repeating a used confirmation returns the
+  same order. Placing an order also clears the limits stated for that cart.
+- **Limitations.** Orders stay ``PLACED``. Tracking, progress and cancellation are
+  not built. A lost reply to the first approval above ₹2,000 needs a new preview.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

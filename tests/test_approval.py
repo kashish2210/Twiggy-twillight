@@ -1,4 +1,4 @@
-"""MCP-06 and the approval rules in PAY-01 to PAY-04. Creating orders is step 08."""
+"""MCP-06 and the approval rules in PAY-01 to PAY-04. Orders are in test_orders.py."""
 import os
 import tempfile
 import unittest

@@ -18,6 +18,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    discovery
    cart
    approval
+   orders
    tools
    contributing
    history

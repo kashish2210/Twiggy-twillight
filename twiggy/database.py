@@ -73,6 +73,15 @@ CREATE TABLE IF NOT EXISTS confirmations (
     approvals INTEGER NOT NULL CHECK (approvals IN (0, 1)),
     expires_at REAL NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    id_hash TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK (status IN (
+        'PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')),
+    placed_at REAL NOT NULL,
+    facts TEXT NOT NULL CHECK (json_type(facts) = 'object')
+) STRICT;
 CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY NOT NULL,
     count INTEGER NOT NULL,

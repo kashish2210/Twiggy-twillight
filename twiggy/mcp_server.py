@@ -16,7 +16,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Icon, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from twiggy import accounts, approval, cart, catalogue, eligibility, search
+from twiggy import accounts, approval, cart, catalogue, eligibility, orders, search
 from twiggy.database import open_database
 
 LOGO = Path(__file__).with_name("static") / "logo.svg"
@@ -164,6 +164,50 @@ class Preview(Cart):
     expires_in_seconds: int
     second_approval_required: bool = Field(
         description="True above ₹2,000. The user must then approve twice, in separate replies.")
+
+
+class OrderRestaurant(BaseModel):
+    """Name the restaurant of an order."""
+
+    id: str
+    name: str
+    city: str
+
+
+class OrderLine(BaseModel):
+    """Describe one ordered dish at its approved price."""
+
+    dish_id: str
+    name: str
+    unit_price: int
+    quantity: int
+    line_total: int
+
+
+class Order(BaseModel):
+    """Return a saved order as it was approved."""
+
+    order_id: str
+    status: Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]
+    restaurant: OrderRestaurant
+    lines: list[OrderLine]
+    item_count: int
+    total: int = Field(description="Rupees for all lines.")
+    eta_minutes: int = Field(description="Delivery estimate when the order was placed.")
+    deliver_to: str
+    placed_at: str = Field(description="UTC time in ISO 8601 format.")
+
+
+class Placement(BaseModel):
+    """Say whether an order was placed, or what is still needed."""
+
+    placed: bool = Field(description="False means nothing was ordered. Never tell the user otherwise.")
+    total: int
+    message: str
+    order: Order | None
+    confirmation_id: str | None = Field(
+        description="Second ID, only above ₹2,000. Use it only after the user agrees again.")
+    expires_in_seconds: int | None
 
 
 def acting_user(context):
@@ -317,6 +361,25 @@ def build_server(database, clock=time.time):
             with closing(open_database(database, create=False)) as connection:
                 return Preview.model_validate(approval.preview_order(
                     connection, acting_user(context), now=clock()))
+        except approval.ApprovalError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(title="Place order", annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+    def place_order(
+            confirmation_id: Annotated[str, Field(
+                max_length=100, description="The ID from preview_order, or the second ID from this tool.")],
+            context: Context) -> Placement:
+        """Place the previewed order. Call only after the user says yes to that exact preview.
+
+        Above ₹2,000 the first call orders nothing and returns a second ID. Tell
+        the user the amount, stop, and wait for another clear yes in a new
+        message. If a reply is lost, repeat the same call. It cannot order twice.
+        """
+        try:
+            with closing(open_database(database, create=False)) as connection:
+                return Placement.model_validate(orders.place_order(
+                    connection, acting_user(context), confirmation_id, now=clock()))
         except approval.ApprovalError as error:
             raise ToolError(str(error)) from None
 

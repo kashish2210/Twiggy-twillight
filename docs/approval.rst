@@ -5,10 +5,7 @@ Preview and approval
 places an order. The ID is proof that this offer was shown to this user and is
 still current.
 
-.. note::
-
-   ``place_order`` is not available yet. The rules below are built and tested as
-   :func:`twiggy.approval.use_confirmation`, which ``place_order`` will call.
+:doc:`place_order <orders>` checks the rules below each time it is called.
 
 What the user sees
 ------------------
