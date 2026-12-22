@@ -63,9 +63,12 @@ def _watch(command, *, input, cwd, env, timeout, heard):
                     item = json.loads(line)
                 except ValueError:
                     continue
+                if not isinstance(item, dict):
+                    continue
                 if item.get("type") == "result":
                     last = line
-                event = item.get("event") or {}
+                # Other kinds of lines may also have an "event", which can be plain text.
+                event = item["event"] if item.get("type") == "stream_event" else {}
                 if event.get("type") == "message_start" and sent:
                     heard(None)
                     written, sent = "", 0

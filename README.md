@@ -18,7 +18,7 @@ Place the challenge files in `dataset/` and run one command.
 docker compose up --build --wait
 ```
 
-The web app is on [port 8861](http://127.0.0.1:8861/) and the manual on [port 8860](http://127.0.0.1:8860/). The API, the menus and a PostgreSQL database start behind them. The [Docker guide](docs/docker.rst) shows how to give Genie an AI model.
+The web app is on [port 8861](http://127.0.0.1:8861/) and the manual on [port 8860](http://127.0.0.1:8860/). The API and the menus start behind them, with the data in a SQLite file that Docker keeps. The [Docker guide](docs/docker.rst) shows how to give Genie an AI model.
 
 ## Run the service without Docker
 

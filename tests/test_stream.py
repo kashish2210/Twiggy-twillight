@@ -343,7 +343,9 @@ class ClaudeCodeStream(unittest.TestCase):
     def test_program(self):
         """Pieces are passed on, a new start takes them back, and the last line is the result."""
         done, heard = self.watch("asked = sys.stdin.read()\nstart(); piece('{\"reply\": \"Wro'); start(); piece('{\"reply\": \"Ri'); "
-                                 "piece('ght\"}')\nprint('noise')\nsay({'type': 'result', 'asked': asked})")
+                                 "piece('ght\"}')\nprint('noise')\nsay(3)\n"
+                                 "say({'type': 'system', 'subtype': 'ui_invalidate', 'event': 'ui.render'})\n"
+                                 "say({'type': 'result', 'asked': asked})")
         self.assertEqual(heard, ["Wro", None, "Ri", "ght"])
         self.assertEqual((json.loads(done.stdout)["asked"], done.returncode), ("नमस्ते", 0))
         self.assertEqual(self.watch("sys.exit(3)")[0].returncode, 3)

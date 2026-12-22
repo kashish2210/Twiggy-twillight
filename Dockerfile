@@ -8,6 +8,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache --python /usr/local/bin/python && rm /usr/local/bin/uv
 COPY twiggy twiggy
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+# A new volume mounted here takes over this owner, so that the user below can write a SQLite file.
+RUN mkdir /data && chown 65534:65534 /data
 USER 65534:65534
 EXPOSE 8000
 CMD ["uvicorn", "twiggy.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

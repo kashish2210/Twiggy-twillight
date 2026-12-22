@@ -68,15 +68,13 @@ What runs
      - Runs Twiggy and Genie in one process, which a running chat turn needs.
    * - ``seed``
      - Loads the menus and stops. "Exited (0)" is correct. Repeating it is safe.
-   * - ``db``
-     - PostgreSQL. No other program on your computer can reach it.
    * - ``docs``
      - This manual. ``docker compose up --build --wait docs`` starts only this.
 
-Docker does not use the database address in ``.env``. That one is for running without
-Docker, so your own PostgreSQL stays untouched.
+The data is one SQLite file, ``/data/twiggy.db``, in the Docker volume ``data``. Docker
+does not use the database in ``.env``. That one is for running without Docker.
 
-Accounts and orders stay when you stop and start:
+Accounts, chats and orders stay when you stop and start:
 
 .. code-block:: console
 
@@ -90,8 +88,11 @@ If something fails
 - **The seed stops with "Seed failed".** The challenge files are missing from
   ``dataset/``. They are not in Git.
 - **A port is taken.** Set ``WEB_PORT`` or ``DOCS_PORT`` in ``.env``.
+- **A "db" container is left from an earlier version.** Run the start command once with
+  ``--remove-orphans``. The old PostgreSQL volume stays until you delete it, and its data
+  is not copied.
 - **Genie gives the same reply to everything.** Check the address. A development page
   on another port can be connected to a scripted test server. Use port 8861.
 
-This setup is for one computer. The ``local`` image contains Claude Code and the
-database password is public, so do not deploy it as it is.
+This setup is for one computer. The ``local`` image contains Claude Code, so
+do not deploy it. A public server should use the ``api`` image and PostgreSQL.

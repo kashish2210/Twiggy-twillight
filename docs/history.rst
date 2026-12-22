@@ -547,3 +547,18 @@ DOC-024 · Everything in Docker
   one computer and are not a deployment.
 - **Assistance.** Claude Code wrote the setup, tests and documentation. Owner review
   remains open.
+
+DOC-025 · SQLite in local Docker, and live chat fixed
+-----------------------------------------------------
+
+- **Scope.** Local Docker now keeps its data in a SQLite file in a Docker volume, as the
+  owner asked. PostgreSQL is planned for the public server. ``claude_cli`` now ignores
+  Claude Code status lines that are not part of the reply. One of them made every chat on
+  the web page end with "Sorry, I could not finish that".
+- **Verification.** Claude Sonnet answered in Docker with the owner's sign-in. A search,
+  a preview and an approved simulated order worked with live text. The outside check
+  passed 16 of 16 on SQLite, and the data survived a new API container. A test repeats
+  the status line that caused the failure.
+- **Limitations.** Data in the earlier PostgreSQL volume is not copied.
+- **Assistance.** Claude Code found the fault and wrote the change, test and
+  documentation. Owner review remains open.

@@ -43,14 +43,15 @@ services:
       seed:
         condition: service_completed_successfully
     environment:
-      # Docker has its own database. The address in .env is for running without Docker.
-      TWIGGY_DATABASE: &database postgresql://postgres:twiggy-local@db:5432/postgres
+      # Docker has its own SQLite file. The database in .env is for running without Docker.
+      TWIGGY_DATABASE: &database /data/twiggy.db
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       GENIE_MODEL: ${GENIE_MODEL:-}
       TWIGGY_STAGE_SECONDS: ${TWIGGY_STAGE_SECONDS:-30}
       TWIGGY_ALLOWED_ORIGINS: ${TWIGGY_ALLOWED_ORIGINS:-}
-    networks: [default, inside]
+    volumes:
+      - data:/data
     read_only: true
     tmpfs: ["/tmp:mode=1777"]
     cap_drop: [ALL]
@@ -64,29 +65,14 @@ services:
   seed:
     build: *app
     command: [python, -m, twiggy.seed, --dataset, /dataset]
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       TWIGGY_DATABASE: *database
-    networks: [inside]
+    network_mode: none
     volumes:
       - ./dataset:/dataset:ro
+      - data:/data
     read_only: true
     cap_drop: [ALL]
-  db:
-    image: postgres:18.1
-    environment:
-      # Only the containers above can reach it, on a network without internet access.
-      POSTGRES_PASSWORD: twiggy-local
-    networks: [inside]
-    volumes:
-      - database:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
   # A disposable PostgreSQL for the tests. It keeps everything in memory. Start it with
   # docker compose --profile test up --wait test-db
   test-db:
@@ -104,8 +90,5 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
-networks:
-  inside:
-    internal: true
 volumes:
-  database:
+  data:
