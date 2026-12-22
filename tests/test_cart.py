@@ -115,12 +115,12 @@ class Rules(unittest.TestCase):
 
     def test_shop_07_closed_restaurant(self):
         """A closed restaurant cannot be added to, and closing later flags the cart."""
-        self.assert_refused("Shut is closed", "D6")
+        self.assert_refused(r"Shut \(R3\) is closed", "D6")
         self.edit("D1", quantity=2)
         with transaction(self.connection):
             self.connection.execute("UPDATE restaurants SET is_open = 0 WHERE id = 'R1'")
         self.assertEqual(view_cart(self.connection, self.user)["problems"], ["The restaurant is closed"])
-        self.assert_refused("Demo is closed", "D1")
+        self.assert_refused(r"Demo \(R1\) is closed", "D1")
         self.assertEqual(self.edit("D1", mode="set", quantity=0)["lines"], [])
 
     def test_safe_03_request_limits_stay(self):

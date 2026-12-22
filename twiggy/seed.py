@@ -10,6 +10,7 @@ import math
 import os
 import sqlite3
 import sys
+import unicodedata
 from collections import Counter
 from contextlib import closing
 from pathlib import Path
@@ -47,6 +48,18 @@ def _is_text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def _is_line(value):
+    """Accept one line of plain text.
+
+    Line breaks, control characters and marks that reverse the reading direction
+    could make a name look like separate text around it. The two joiners that
+    Indian scripts need are allowed.
+    """
+    return _is_text(value) and not any(
+        unicodedata.category(character) in ("Cc", "Cf", "Zl", "Zp") and character not in "\u200c\u200d"
+        for character in value)
+
+
 def _is_int(low, high=math.inf):
     """Build a check for a whole number in an inclusive range, excluding booleans."""
     return lambda value: type(value) is int and low <= value <= high
@@ -69,14 +82,14 @@ def _is_bool(value):
 
 
 RESTAURANT_CHECKS = {
-    "id": _is_text, "name": _is_text, "cuisine": _is_text, "open_hours": _is_text,
+    "id": _is_line, "name": _is_line, "cuisine": _is_line, "open_hours": _is_line,
     "city": lambda value: isinstance(value, str) and value in CITIES,
     "description": lambda value: isinstance(value, str),
     "lat": _is_number(-90, 90), "lng": _is_number(-180, 180), "rating": _is_number(0, 5),
     "is_open": _is_bool, "price_band": _is_int(1, 4),
 }
 DISH_CHECKS = {
-    "id": _is_text, "restaurant_id": _is_text, "name": _is_text,
+    "id": _is_line, "restaurant_id": _is_text, "name": _is_line,
     "veg_type": lambda value: isinstance(value, str) and value in VEG_TYPES,
     "jain_friendly": _is_bool, "spice_level": _is_int(0, 5), "allergens": _is_tag_list,
     "price": _is_int(1), "prep_minutes": _is_int(1), "rating": _is_number(0, 5),

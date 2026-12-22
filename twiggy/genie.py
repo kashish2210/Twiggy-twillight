@@ -17,6 +17,7 @@ TOOL_CALLS = 15
 TURN_SECONDS = 90
 FULL_TURNS = 2
 KEPT_TURNS = 20
+NAME_LENGTH = 60
 SECOND_APPROVAL_ABOVE = 2000
 WRITES = ("add_to_cart", "cancel_order")
 DIETS = ("nonveg", "eggetarian", "veg", "jain")
@@ -101,9 +102,15 @@ def _money(amount):
     return f"₹{amount:,}"
 
 
+def _name(text):
+    """Keep a merchant's name on one short line, so that it cannot pass for Genie's own words."""
+    text = " ".join(text.split())
+    return text if len(text) <= NAME_LENGTH else text[:NAME_LENGTH - 1] + "…"
+
+
 def _lines(cart):
     """List the dishes of a cart or order."""
-    return "\n".join(f"- {line['quantity']} × {line['name']}, {_money(line['line_total'])}" for line in cart["lines"])
+    return "\n".join(f"- {line['quantity']} × {_name(line['name'])}, {_money(line['line_total'])}" for line in cart["lines"])
 
 
 def _shorten(tool, data):
@@ -164,7 +171,7 @@ class _Turn:
                "more before ordering." if step == "budget" else
                f"Reply yes to approve {_money(total)}. Above {_money(SECOND_APPROVAL_ABOVE)} I will ask once more before "
                "ordering." if total > SECOND_APPROVAL_ABOVE else "Reply yes to place this order.")
-        reply = (f"{lead} from {offer['restaurant']['name']}:\n{_lines(offer)}\nTotal {_money(total)}, about "
+        reply = (f"{lead} from {_name(offer['restaurant']['name'])}:\n{_lines(offer)}\nTotal {_money(total)}, about "
                  f"{offer['eta_minutes']} minutes, to {offer['deliver_to']}.{notices}\n{ask}")
         shown = {key: value for key, value in offer.items() if key != "confirmation_id"}
         return self.answer(reply, "approval", preview=shown)
@@ -195,7 +202,7 @@ class _Turn:
                                "so please confirm once more. Reply yes to place the order.", "approval")
         order = result["order"]
         self.state.update(budget_ok=0, diet=None, allergens=[])
-        return self.answer(f"Your order is placed. {order['restaurant']['name']}, {_money(order['total'])}, order "
+        return self.answer(f"Your order is placed. {_name(order['restaurant']['name'])}, {_money(order['total'])}, order "
                            f"{order['order_id']}:\n{_lines(order)}\nStatus: {order['status']}.", "placed", order=order)
 
     def remember(self, arguments):

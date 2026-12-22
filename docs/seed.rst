@@ -37,6 +37,8 @@ What the import guarantees
   carry the egg tag. A vegetarian dish cannot carry egg or shellfish.
 - **Completeness.** The command requires exactly R001 to R120 and D0001 to
   D3000 with 25 dishes per restaurant. Spice zero is preserved.
+- **One-line names.** A name with a line break, a control character or a mark that
+  reverses text is rejected. See :doc:`untrusted`.
 - **Atomic writes.** All rows are committed together or not at all. Reseeding
   restores changed values and never deletes a row.
 

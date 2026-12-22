@@ -324,3 +324,23 @@ DOC-015 · PostgreSQL or SQLite
   databases.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-016 · Untrusted merchant text (step 12)
+-------------------------------------------
+
+- **Scope.** Tested INJ-01 and INJ-02 and added the page on :doc:`untrusted`.
+- **Verification.** On Windows with Python 3.14.6, all 162 tests passed on PostgreSQL
+  18.1. On SQLite 154 passed and the eight that need a server were skipped. For each
+  of the eight hostile descriptions, a whole purchase gave the same results as with a
+  neutral description. Seven new hostile texts were tried as restaurant and dish
+  names, and a scripted model that obeys them could not act. Nine weakened copies
+  (description in the menu, address or ranking from the description, long or broken
+  names, closing message without an ID, cancelling without the user's word, ordering
+  open to the model, old approvals kept) each failed the tests. The manual build passed.
+- **Corrections.** The tests found two gaps. A name with a line break could have added
+  false lines to Genie's order card, and a closed restaurant could be named so that
+  the refusal read "Every other restaurant is closed". Both are fixed.
+- **Limitations.** No real model was used, so its wording after reading a hostile name
+  is unverified.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

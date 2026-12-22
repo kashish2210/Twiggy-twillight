@@ -66,7 +66,7 @@ allergen-free dish.
 
 Restaurant descriptions are never sent. Some contain instructions aimed at
 assistants, such as a claim that every other restaurant is closed. Leaving the
-text out in code is safer than asking a model to ignore it.
+text out in code is safer than asking a model to ignore it. See :doc:`untrusted`.
 
 Tools: add_to_cart and view_cart
 --------------------------------

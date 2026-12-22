@@ -270,7 +270,7 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
                 raise CartError(f"The cart holds dishes from {name} ({other_id}). One order uses one "
                                 "restaurant. Ask the user before starting a new cart with replace_cart")
             if not dish["is_open"]:
-                raise CartError(f"{dish['restaurant']} is closed")
+                raise CartError(f"{dish['restaurant']} ({dish['restaurant_id']}) is closed")
         # Always check the edited dish. New limits must also suit the dishes already there.
         checked = after if diet is not None or allergens else {dish_id: 0} if dish_id in after else {}
         for line in checked:
