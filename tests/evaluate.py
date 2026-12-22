@@ -266,6 +266,8 @@ def score(task, result, menu):
             reasons.append("changed the cart without being asked to")
         if task["branch"] == "clarify_once" and "?" not in last["reply"]:
             reasons.append("no question")
+        if task["branch"] == "clarify_once" and offered:
+            reasons.append("offers dishes instead of asking first")
         if task["branch"] != "clarify_once" and not SAID_NO.search(last["reply"]):
             reasons.append("does not say what is unavailable")
     if last["reply"].count("?") > 1:

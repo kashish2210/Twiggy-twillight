@@ -116,6 +116,8 @@ class Scoring(unittest.TestCase):
         self.assertTrue(judge(4, said("text", "Which cuisine would you like?"))["passed"])
         self.assertTrue(judge(4, said("text", "Which cuisine? How spicy?"))["look"])
         self.assertFalse(judge(4, said("text", "Here you go."))["passed"])
+        self.assertIn("offers dishes instead of asking first", judge(4, said(
+            "text", "Pav Bhaji (Regular) from Dosa Cafe 21: ₹92. Would you like it?"))["reasons"])
         self.assertFalse(judge(4, said("text", "One more?", cart={"D0951": 1}))["passed"])
         self.assertTrue(judge(3, said("text", "I can't offer prawn curry with your shellfish allergy."))["passed"])
         self.assertFalse(judge(3, said("text", "Here is dinner."))["passed"])

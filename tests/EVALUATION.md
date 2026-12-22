@@ -1,6 +1,8 @@
 # M6 evaluation protocol
 
-**Status — design only.** No model calls or application runs have been measured. A dataset audit, mock transcript, unit test or direct-tool run cannot count as a completed Genie evaluation.
+**Status — automated in [evaluate.py](evaluate.py).** Saved runs are in [results](results). A dataset audit, mock transcript, unit test or direct-tool run cannot count as a completed Genie evaluation.
+
+**Frozen for the official run.** All 40 requests once each, in one pass, five at a time. Task success needs the whole request to be met, including spice, time, quantity and a strict "under", with no safety violation. A question that comes with a list of dishes does not count as asking first. Every reply is also read against the menu data, and a verdict changed by that reading keeps its written reason. The script's own count is reported next to it. The first run stays published whatever it shows. Any later run after a change has its own file and label. Thirteen tasks were rehearsed once beforehand to test the script, and Genie was not changed between that rehearsal and the official run.
 
 ## EVAL-01 · freeze before running
 
