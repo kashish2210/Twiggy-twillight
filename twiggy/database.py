@@ -1,5 +1,12 @@
-"""Define the Twiggy data model and open its SQLite database."""
+"""Define the Twiggy data model and open its database, SQLite or PostgreSQL.
+
+SQLite needs only the standard library. The PostgreSQL driver is loaded only for
+an address that starts with ``postgresql://``.
+"""
 import sqlite3
+from contextlib import closing, contextmanager
+
+POSTGRES = ("postgresql://", "postgres://")
 
 # Allergens live in the dish row, so a dish can never exist without its safety tags.
 SCHEMA = """
@@ -95,14 +102,19 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 """
 
 
+# A running server shares its PostgreSQL connections here, by address.
+_SHARED = {}
+
+
 def open_database(path, *, create=True):
-    """Open a SQLite database, creating any missing tables by default.
+    """Open a database, creating any missing tables by default.
 
     Parameters
     ----------
     path : str or pathlib.Path
-        Database file, created when absent. Its parent directory must exist.
-        Use ``":memory:"`` for a disposable database.
+        PostgreSQL address that starts with ``postgresql://``, or a SQLite file,
+        created when absent. Its parent directory must exist. Use ``":memory:"``
+        for a disposable database.
     create : bool, optional
         Set to False to skip table creation on a database that is already set
         up. The service does this for each request.
@@ -110,13 +122,15 @@ def open_database(path, *, create=True):
     Returns
     -------
     sqlite3.Connection
-        Connection with foreign keys enforced and rows addressable by name.
-        The caller closes it and must not use it from two threads at once.
+        Connection with foreign keys enforced and rows addressable by name. For
+        PostgreSQL it is an object with the same methods. The caller closes it
+        and must not use it from two threads at once.
 
     Raises
     ------
     sqlite3.Error
-        If the file cannot be opened or is not a database.
+        If the database cannot be opened. PostgreSQL errors use the same classes
+        and never repeat the address, which holds a password.
 
     Examples
     --------
@@ -126,6 +140,18 @@ def open_database(path, *, create=True):
     0
     >>> connection.close()
     """
+    if str(path).startswith(POSTGRES):
+        from twiggy import postgres
+        if not create and path in _SHARED:
+            return _SHARED[path]()
+        connection = postgres.connect(path)
+        try:
+            if create:
+                postgres.create_tables(connection, SCHEMA)
+        except BaseException:
+            connection.close()
+            raise
+        return connection
     connection = sqlite3.connect(path, check_same_thread=False)
     try:
         connection.row_factory = sqlite3.Row
@@ -137,3 +163,84 @@ def open_database(path, *, create=True):
         connection.close()
         raise
     return connection
+
+
+@contextmanager
+def transaction(connection, *, write=True):
+    """Commit every change in a ``with`` block together, or none if it fails.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Connection from :func:`open_database` with no transaction in progress.
+    write : bool, optional
+        True runs writers one at a time, so what a block reads cannot change
+        before it writes. False gives several reads one consistent view.
+
+    Raises
+    ------
+    RuntimeError
+        If a transaction is already in progress.
+    sqlite3.OperationalError
+        If another writer does not finish within five seconds.
+
+    Examples
+    --------
+    >>> from twiggy.database import open_database, transaction
+    >>> connection = open_database(":memory:")
+    >>> with transaction(connection):
+    ...     _ = connection.execute("INSERT INTO login_attempts VALUES ('a@example.com', 1, 0)")
+    ...     raise OSError("simulated")
+    Traceback (most recent call last):
+        ...
+    OSError: simulated
+    >>> connection.execute("SELECT count(*) FROM login_attempts").fetchone()[0]
+    0
+    >>> connection.close()
+    """
+    if connection.in_transaction:
+        raise RuntimeError("A transaction is already in progress")
+    if isinstance(connection, sqlite3.Connection):
+        with connection:
+            connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield
+    else:
+        with connection.transaction(write):
+            yield
+
+
+@contextmanager
+def serve_database(path):
+    """Prepare a database for a running server, and release it at the end.
+
+    Missing tables are created. For PostgreSQL, :func:`open_database` then lends
+    requests up to ten shared connections. For SQLite, one connection stays open,
+    because closing the last one makes SQLite tidy its log after every request.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Same as for :func:`open_database`.
+
+    Examples
+    --------
+    >>> from twiggy.database import serve_database
+    >>> with serve_database(":memory:"):
+    ...     print("ready")
+    ready
+    """
+    with closing(open_database(path)):
+        if not str(path).startswith(POSTGRES):
+            yield
+            return
+    from twiggy import postgres
+    with postgres.pool(path) as borrow:
+        before = _SHARED.get(path)
+        _SHARED[path] = borrow
+        try:
+            yield
+        finally:
+            if before is None:
+                del _SHARED[path]
+            else:
+                _SHARED[path] = before

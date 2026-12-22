@@ -8,13 +8,14 @@ disposable users and simulated orders, so it is safe to repeat.
 Run it
 ------
 
-Start a server in one terminal. Shorter stages make the tracking check faster.
+Create ``.env`` with the :doc:`setup command <environment>`, then start a server in one
+terminal. Shorter stages make the tracking check faster.
 Keep them at two seconds or more, because cancelling must happen in the first two.
 
 .. code-block:: console
 
-   python -m twiggy.seed --dataset dataset --database twiggy.db
-   uv run uvicorn twiggy.api:create_app --factory --port 8000
+   uv run --env-file .env python -m twiggy.seed --dataset dataset
+   uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000
 
 Then run the check in another.
 

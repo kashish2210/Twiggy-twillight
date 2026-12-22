@@ -1,6 +1,5 @@
 """MCP-06 and the approval rules in PAY-01 to PAY-04. Orders are in test_orders.py."""
 import os
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -8,11 +7,12 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tests.databases import new_database
 from twiggy import accounts, seed
 from twiggy.api import create_app
 from twiggy.approval import ApprovalError, preview_order, use_confirmation
 from twiggy.cart import CartError, edit_cart, view_cart
-from twiggy.database import open_database
+from twiggy.database import open_database, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
@@ -23,8 +23,7 @@ class Rules(unittest.TestCase):
     """Use one invented restaurant with dishes at ₹1, ₹100 and ₹1,000."""
 
     def setUp(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.path = Path(folder) / "approval.db"
+        self.path = new_database(self)
         self.connection = open_database(self.path)
         self.addCleanup(self.connection.close)
         venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
@@ -53,8 +52,7 @@ class Rules(unittest.TestCase):
     def use(self, confirmation_id, user=None, now=NOW, connection=None):
         """Spend a confirmation in its own committed transaction."""
         connection = connection or self.connection
-        with connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with transaction(connection):
             return use_confirmation(connection, user or self.user, confirmation_id, now=now)
 
     def assert_refused(self, message, confirmation_id, **options):
@@ -106,7 +104,7 @@ class Rules(unittest.TestCase):
 
     def test_pay_02_and_03_threshold(self):
         """₹1,999 and ₹2,000 need one approval. ₹2,001 needs two."""
-        with self.connection:
+        with transaction(self.connection):
             self.connection.execute("UPDATE dishes SET price = 999 WHERE id = 'D100'")
         cases = (((("D1000", 1), ("D100", 1)), 1999, False), ((("D1000", 2),), 2000, False),
                  ((("D1000", 2), ("D1", 1)), 2001, True))
@@ -140,7 +138,7 @@ class Rules(unittest.TestCase):
         """Every material change blocks the old ID, including edits that are undone."""
         def sql(statement):
             """Change the catalogue directly."""
-            with self.connection:
+            with transaction(self.connection):
                 self.connection.execute(statement)
 
         def edit(*edits):
@@ -181,7 +179,7 @@ class Rules(unittest.TestCase):
     def test_problem_cart_gets_no_confirmation(self):
         """A cart that the new profile forbids cannot be previewed."""
         self.offer(("D100", 1))
-        with self.connection:
+        with transaction(self.connection):
             self.connection.execute("""UPDATE dishes SET allergens = '["soy"]' WHERE id = 'D100'""")
         accounts.replace_profile(self.connection, self.user, accounts.normalize_profile(
             **{**self.profile, "allergens": ["soy"]}))
@@ -199,8 +197,7 @@ class Rules(unittest.TestCase):
     def test_rollback_returns_the_approval(self):
         """If the order cannot be saved, the approval is not lost."""
         confirmation_id = self.offer(("D100", 1))["confirmation_id"]
-        with self.assertRaisesRegex(OSError, "simulated"), self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
+        with self.assertRaisesRegex(OSError, "simulated"), transaction(self.connection):
             self.assertTrue(use_confirmation(self.connection, self.user, confirmation_id, now=NOW)["approved"])
             raise OSError("simulated")
         self.assertTrue(self.use(confirmation_id)["approved"])
@@ -229,8 +226,7 @@ class ThroughMcp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
-        cls.path = Path(folder) / "preview.db"
+        cls.path = new_database(cls)
         with closing(open_database(cls.path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         cls.client = cls.enterClassContext(TestClient(create_app(cls.path, clock=lambda: NOW)))

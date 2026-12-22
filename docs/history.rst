@@ -300,3 +300,27 @@ DOC-014 · Settings setup command
   by hand in a terminal.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-015 · PostgreSQL or SQLite
+------------------------------
+
+- **Scope.** The owner uses their own PostgreSQL, and other developers may choose.
+  :func:`twiggy.database.open_database` now accepts an address or a file, and the
+  :doc:`setup command <environment>` asks for it. SQLite stays the default.
+- **Verification.** On Windows with Python 3.14.6, all 156 tests passed on PostgreSQL
+  18.1. On SQLite 148 passed and the eight that need a server were skipped. The
+  PostgreSQL, cart and tracking tests also passed on version 17. Eight weakened copies
+  (no writer lock, no separate schema, short numbers, lost connections kept, address
+  in errors, stored values in errors, NUL characters passed on, wrong order of
+  simultaneous orders) each failed the tests. The manual build passed.
+- **Decisions.** Tables live in their own ``twiggy`` schema, so existing tables with
+  the same names are safe. Writers run one at a time on both databases.
+- **Corrections.** Under 180 parallel sign-ups on PostgreSQL, the first version
+  answered 84 with an error, because each request kept its connection while waiting
+  for a worker. Connections are now returned at once, and all 180 succeeded. An empty
+  ``TWIGGY_DATABASE`` used to open a temporary database. It now means the default.
+- **Limitations.** The owner's own server was not contacted. Tests ran on this
+  computer, so a distant server's delay is not measured. No data is moved between
+  databases.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

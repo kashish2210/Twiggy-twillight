@@ -13,6 +13,7 @@ from contextlib import closing
 from pathlib import Path
 
 from tests import external_check
+from tests.databases import new_database
 from twiggy import seed
 from twiggy.database import open_database
 
@@ -26,7 +27,7 @@ class Outside(unittest.TestCase):
 
     def setUp(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.path, self.log = folder / "outside.db", folder / "server.log"
+        self.path, self.log = new_database(self), folder / "server.log"
         with closing(open_database(self.path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         with socket.socket() as probe:

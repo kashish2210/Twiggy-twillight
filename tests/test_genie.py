@@ -6,7 +6,6 @@ asks good questions or picks good dishes. That needs the live evaluation.
 import asyncio
 import json
 import os
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -16,6 +15,7 @@ from unittest import mock
 import httpx2
 from fastapi.testclient import TestClient
 
+from tests.databases import new_database
 from twiggy import genie, seed
 from twiggy.api import create_app
 from twiggy.database import open_database
@@ -57,8 +57,7 @@ class Conversation(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
-        cls.path = Path(folder) / "genie.db"
+        cls.path = new_database(cls)
         with closing(open_database(cls.path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         cls.model, cls.now = Script(), NOW

@@ -1,7 +1,6 @@
 """MCP-07, PAY-01 to PAY-07, and the placement parts of SAFE-02, SHOP-07 and AUTH-05."""
 import os
 import sqlite3
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -9,11 +8,12 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tests.databases import allow_writes, break_writes, new_database
 from twiggy import accounts, seed
 from twiggy.api import create_app
 from twiggy.approval import ApprovalError, preview_order
 from twiggy.cart import CartError, edit_cart, view_cart
-from twiggy.database import open_database
+from twiggy.database import open_database, transaction
 from twiggy.orders import place_order
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,8 +25,7 @@ class Rules(unittest.TestCase):
     """Use one invented restaurant with dishes at ₹100, ₹200 and ₹1,000."""
 
     def setUp(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.path = Path(folder) / "orders.db"
+        self.path = new_database(self)
         self.connection = open_database(self.path)
         self.addCleanup(self.connection.close)
         venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
@@ -56,7 +55,7 @@ class Rules(unittest.TestCase):
 
     def sql(self, statement):
         """Change the database directly."""
-        with self.connection:
+        with transaction(self.connection):
             self.connection.execute(statement)
 
     def state(self):
@@ -206,7 +205,7 @@ class Rules(unittest.TestCase):
 
                 def close(connection):
                     """Close the restaurant in its own transaction."""
-                    with connection:
+                    with transaction(connection):
                         connection.execute("UPDATE restaurants SET is_open = 0")
                 placed, _ = self.together(
                     lambda connection: place_order(connection, user, confirmation_id, now=NOW), close)
@@ -221,11 +220,10 @@ class Rules(unittest.TestCase):
         for event in ("BEFORE INSERT ON orders", "AFTER INSERT ON orders", "BEFORE DELETE ON confirmations",
                       "AFTER DELETE ON carts"):
             with self.subTest(event):
-                self.connection.execute(f"CREATE TEMP TRIGGER stop {event} "
-                                        "BEGIN SELECT RAISE(ABORT, 'simulated'); END")
+                break_writes(self.connection, event)
                 with self.assertRaisesRegex(sqlite3.Error, "simulated"):
                     self.place(confirmation_id)
-                self.connection.execute("DROP TRIGGER stop")
+                allow_writes(self.connection, event)
                 self.assertEqual(self.state(), before)
         self.assertTrue(self.place(confirmation_id)["placed"])
 
@@ -250,8 +248,7 @@ class ThroughMcp(unittest.TestCase):
     """Order original dishes through the authenticated endpoint."""
 
     def setUp(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.path = Path(folder) / "orders.db"
+        self.path = new_database(self)
         with closing(open_database(self.path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         self.now = NOW

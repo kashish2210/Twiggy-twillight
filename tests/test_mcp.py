@@ -2,7 +2,6 @@
 import asyncio
 import json
 import os
-import tempfile
 import unittest
 from collections import defaultdict
 from contextlib import closing
@@ -13,6 +12,7 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from tests.databases import new_database
 from tests.live import running_server
 from twiggy import accounts, seed
 from twiggy.api import create_app
@@ -52,8 +52,7 @@ class RemoteClient(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
-        cls.path = Path(folder) / "live.db"
+        cls.path = new_database(cls)
         with closing(open_database(cls.path)) as connection:
             seed.seed_catalogue(connection, *fictional_catalogue())
         cls.now = 1_800_000_000.0
@@ -198,7 +197,7 @@ class Reference(unittest.TestCase):
         expected = defaultdict(list)
         for dish in dishes:
             expected[dish.pop("restaurant_id")].append({**dish, "allergens": sorted(dish["allergens"])})
-        with closing(open_database(":memory:")) as connection:
+        with closing(open_database(new_database(self, memory=True))) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
             for venue in restaurants:
                 menu = restaurant_menu(connection, venue["id"])

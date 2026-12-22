@@ -7,13 +7,14 @@ interprets them.
 import argparse
 import json
 import math
+import os
 import sqlite3
 import sys
 from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
-from twiggy.database import open_database
+from twiggy.database import open_database, transaction
 
 CITIES = frozenset({"Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"})
 ALLERGENS = frozenset({"dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"})
@@ -227,9 +228,9 @@ def load_catalogue(folder):
 
 
 def _stored(row, fields):
-    """Convert a source record to its column values, serializing allergens canonically."""
-    return tuple(json.dumps(sorted(row[field])) if field == "allergens" else row[field]
-                 for field in fields)
+    """Convert a source record to its column values. Flags become 0 or 1, and allergens sorted JSON."""
+    return tuple(json.dumps(sorted(row[field])) if field == "allergens" else
+                 int(row[field]) if isinstance(row[field], bool) else row[field] for field in fields)
 
 
 def _sync(connection, table, fields, rows):
@@ -242,14 +243,15 @@ def _sync(connection, table, fields, rows):
     statement = (f"INSERT INTO {table} ({', '.join(fields)}) "
                  f"VALUES ({', '.join('?' * len(fields))}) "
                  f"ON CONFLICT (id) DO UPDATE SET {updates}")
-    counts = {"inserted": 0, "updated": 0, "unchanged": 0}
+    counts, changed = {"inserted": 0, "updated": 0, "unchanged": 0}, []
     for row in rows:
         values = _stored(row, fields)
         if current.get(row["id"]) == values:
             counts["unchanged"] += 1
             continue
-        connection.execute(statement, values)
+        changed.append(values)
         counts["updated" if row["id"] in current else "inserted"] += 1
+    connection.executemany(statement, changed)
     return counts
 
 
@@ -307,8 +309,7 @@ def seed_catalogue(connection, restaurants, dishes):
     >>> connection.close()
     """
     validate_catalogue(restaurants, dishes)
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with transaction(connection):
         return {
             "restaurants": _sync(connection, "restaurants", RESTAURANT_FIELDS, restaurants),
             "dishes": _sync(connection, "dishes", DISH_FIELDS, dishes),
@@ -336,7 +337,9 @@ def main(argv=None):
     """
     parser = argparse.ArgumentParser(prog="python -m twiggy.seed", description=__doc__.splitlines()[0])
     parser.add_argument("--dataset", default="dataset", help="folder with the v1 JSON files")
-    parser.add_argument("--database", default="twiggy.db", help="SQLite file to create or update")
+    parser.add_argument("--database", default=os.environ.get("TWIGGY_DATABASE") or "twiggy.db",
+                        help="SQLite file or PostgreSQL address. The default is TWIGGY_DATABASE, which "
+                        "keeps a password off the command line")
     options = parser.parse_args(argv)
     try:
         restaurants, dishes = load_catalogue(options.dataset)

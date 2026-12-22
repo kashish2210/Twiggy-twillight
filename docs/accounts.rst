@@ -16,7 +16,8 @@ repository root.
    uv sync
    uv run uvicorn twiggy.api:create_app --factory --port 8000
 
-``TWIGGY_DATABASE`` sets the SQLite file. The default is ``twiggy.db``. The
+Data goes to the SQLite file ``twiggy.db`` unless you :doc:`choose PostgreSQL or
+another file <environment>`. The
 interactive request schema is at ``http://127.0.0.1:8000/docs``.
 
 Get an evaluator token
@@ -134,10 +135,6 @@ Function reference
 .. autoexception:: InvalidCredentials
 
 .. autoexception:: TooManyAttempts
-
-.. currentmodule:: twiggy.database
-
-.. autofunction:: open_database
 
 Checks
 ------

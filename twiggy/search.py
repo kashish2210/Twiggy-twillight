@@ -158,8 +158,9 @@ def search_restaurants(connection, profile, restrictions, *, cuisine=None, dish_
     matches = []
     for venue in map(dict, connection.execute(
             "SELECT id, name, city, cuisine, rating, open_hours, is_open, price_band, lat, lng "
-            "FROM restaurants WHERE city = ? AND rating >= ? AND (? IS NULL OR cuisine = ?)",
-            (profile["city"], min_rating, cuisine, cuisine)).fetchall()):
+            "FROM restaurants WHERE city = ? AND rating >= ?", (profile["city"], min_rating)).fetchall()):
+        if cuisine is not None and venue["cuisine"] != cuisine:
+            continue
         if not _name_matches(venue["name"], restaurant_name or ""):
             continue
         travel = travel_minutes((venue.pop("lat"), venue.pop("lng")), here)

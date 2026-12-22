@@ -14,6 +14,7 @@ from twiggy import setup
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "sk-or-v1-invented-0123456789"
+ADDRESS = "postgresql://asha:p%23w!x*@db.example:5432/food?sslmode=require&connect_timeout=5"
 
 
 class Setup(unittest.TestCase):
@@ -42,20 +43,22 @@ class Setup(unittest.TestCase):
         return code, printed.getvalue(), asked
 
     def test_new_developer(self):
-        """One pasted key gives a complete file with every default, and the key is never shown."""
-        code, printed, asked = self.run_setup(f"  {KEY}\n")
-        self.assertEqual((code, asked), (0, ["OPENROUTER_API_KEY: "]))
+        """Two pasted values give a complete file with every default, and neither is ever shown."""
+        code, printed, asked = self.run_setup(ADDRESS, f"  {KEY}\n")
+        self.assertEqual((code, asked), (0, ["TWIGGY_DATABASE: ", "OPENROUTER_API_KEY: "]))
         self.assertNotIn(KEY, printed)
+        self.assertNotIn("p%23w", printed)
         self.assertIn("low credit limit", printed)
         self.assertEqual(self.env.read_text(encoding="utf-8"),
-                         self.template.replace("OPENROUTER_API_KEY=", f"OPENROUTER_API_KEY={KEY}"))
+                         self.template.replace("OPENROUTER_API_KEY=", f"OPENROUTER_API_KEY={KEY}")
+                         .replace("TWIGGY_DATABASE=twiggy.db", f"TWIGGY_DATABASE={ADDRESS}"))
         self.assertEqual(sorted(file.name for file in self.folder.iterdir()), [".env", ".env.example"])
         if os.name == "posix":
             self.assertEqual(self.env.stat().st_mode & 0o077, 0)
 
     def test_existing_file_is_kept(self):
         """A complete file is not touched. An older one gains only what is missing."""
-        mine = f"# mine\nGENIE_MODEL=my/model\nOPENROUTER_API_KEY={KEY}\nEXTRA='a b'\n"
+        mine = f"# mine\nTWIGGY_DATABASE={ADDRESS}\nGENIE_MODEL=my/model\nOPENROUTER_API_KEY={KEY}\nEXTRA='a b'\n"
         self.env.write_text(mine, encoding="utf-8")
         self.assertEqual(self.run_setup()[2], [])
         text = self.env.read_text(encoding="utf-8")
@@ -68,15 +71,33 @@ class Setup(unittest.TestCase):
 
     def test_skip_then_add_later(self):
         """Skipping still writes the defaults, and the next run asks again."""
-        self.assertIn("still empty", self.run_setup("")[1])
-        self.run_setup(KEY)
+        printed = self.run_setup("", "")[1]
+        self.assertIn("still empty", printed)
+        self.assertIn("SQLite", printed)
+        self.assertEqual(self.env.read_text(encoding="utf-8"), self.template)
+        self.run_setup("", KEY)
         self.assertIn(f"\nOPENROUTER_API_KEY={KEY}\n", self.env.read_text(encoding="utf-8"))
+        self.assertIn("\nTWIGGY_DATABASE=twiggy.db\n", self.env.read_text(encoding="utf-8"))
+        self.assertEqual(self.run_setup(ADDRESS)[2], ["TWIGGY_DATABASE: "])
+        text = self.env.read_text(encoding="utf-8")
+        self.assertEqual((text.count("TWIGGY_DATABASE="), text.count(ADDRESS), text.count(KEY)), (1, 1, 1))
+        self.assertEqual(self.run_setup()[2], [])
+
+    def test_database_answers(self):
+        """Only a PostgreSQL address or a database file name is accepted, and a password is never repeated."""
+        bad = ("localhost:5432/food", "mysql://a:hidden@h/food", "postgresql+psycopg2://a:hidden@h/food",
+               "postgresql://a:hidden@h", "postgresql://a:hid/den@h/food", "postgresql://a:hid#den@h/food",
+               "psql 'postgresql://a:hidden@h/food'", "postgresql:///food")
+        _, printed, asked = self.run_setup(*bad, "postgres://a:b@[::1]/food", "")
+        self.assertEqual(len(asked), len(bad) + 2)
+        self.assertNotIn("hid", printed.replace("It stays hidden", ""))
+        self.assertIn("\nTWIGGY_DATABASE=postgres://a:b@[::1]/food\n", self.env.read_text(encoding="utf-8"))
 
     def test_bad_paste_is_asked_again(self):
         """Text that could break the file or add another setting is refused without repeating it."""
         bad = ("two words", "a\nTWIGGY_DATABASE=evil.db", '"quoted"', "a#b", "$HOME", "ключ")
-        _, printed, asked = self.run_setup(*bad, KEY)
-        self.assertEqual(len(asked), 7)
+        _, printed, asked = self.run_setup("", *bad, KEY)
+        self.assertEqual(len(asked), 8)
         for value in bad:
             self.assertNotIn(value, printed)
         self.assertNotIn("evil", self.env.read_text(encoding="utf-8"))
@@ -88,18 +109,18 @@ class Setup(unittest.TestCase):
             self.assertFalse(self.env.exists())
         self.env.write_text("GENIE_MODEL=mine\n", encoding="utf-8")
         with mock.patch.object(setup.os, "replace", side_effect=OSError("disk")), self.assertRaises(OSError):
-            self.run_setup(KEY)
+            self.run_setup("", KEY)
         self.assertEqual(self.env.read_text(encoding="utf-8"), "GENIE_MODEL=mine\n")
         self.assertEqual(len(list(self.folder.iterdir())), 2)
 
     def test_real_loader_reads_the_file(self):
-        """The documented uv command passes the pasted key to a program unchanged."""
-        self.run_setup(KEY + "+/=:@%~")
-        code = "import os; print(os.environ['OPENROUTER_API_KEY'], os.environ['TWIGGY_STAGE_SECONDS'])"
+        """The documented uv command passes the pasted values to a program unchanged."""
+        self.run_setup(ADDRESS + "&x=[a],b", KEY + "+/=:@%~")
+        code = "import os; print(*(os.environ[n] for n in ('OPENROUTER_API_KEY', 'TWIGGY_DATABASE', 'TWIGGY_STAGE_SECONDS')))"
         clean = {name: value for name, value in os.environ.items() if not name.startswith(("OPENROUTER", "TWIGGY"))}
         result = subprocess.run(["uv", "run", "--no-project", "--env-file", self.env.as_posix(), sys.executable, "-c", code],
                                 capture_output=True, text=True, env=clean, timeout=60)
-        self.assertEqual(result.stdout.split(), [KEY + "+/=:@%~", "30"], result.stderr)
+        self.assertEqual(result.stdout.split(), [KEY + "+/=:@%~", ADDRESS + "&x=[a],b", "30"], result.stderr)
 
     def test_example_covers_every_setting(self):
         """Every setting the application reads is in .env.example, and Git ignores .env."""

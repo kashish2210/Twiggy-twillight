@@ -1,8 +1,7 @@
 Seed the catalogue
 ==================
 
-The seed command turns the challenge files into the SQLite database described
-in :doc:`accounts`. It checks every record first. One bad record
+The seed command turns the challenge files into Twiggy's database. It checks every record first. One bad record
 rejects the whole import and leaves an existing database as it was.
 
 Run it
@@ -16,8 +15,15 @@ command.
 
    python -m twiggy.seed --dataset dataset --database twiggy.db
 
+With a ``.env`` file from the :doc:`setup command <environment>`, use this instead. It
+fills the database you chose there, including PostgreSQL.
+
+.. code-block:: console
+
+   uv run --env-file .env python -m twiggy.seed --dataset dataset
+
 The first run inserts 120 restaurants and 3,000 dishes. A second run reports
-every row as unchanged. The database file is ignored by Git.
+every row as unchanged. Git ignores the SQLite file.
 
 What the import guarantees
 --------------------------

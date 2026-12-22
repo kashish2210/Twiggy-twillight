@@ -4,13 +4,13 @@ import math
 import os
 import random
 import re
-import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tests.databases import new_database
 from twiggy import accounts, search, seed
 from twiggy.api import create_app
 from twiggy.database import open_database
@@ -32,7 +32,7 @@ class Fictional(unittest.TestCase):
     """Use small invented menus, so these checks always run."""
 
     def setUp(self):
-        self.connection = open_database(":memory:")
+        self.connection = open_database(new_database(self, memory=True))
         self.addCleanup(self.connection.close)
         self.venue = {"id": "R1", "name": "Spice House 77", "city": "Pune", "cuisine": "Healthy",
                       "description": "", "lat": 18.0, "lng": 73.0, "rating": 4.0,
@@ -128,8 +128,7 @@ class OriginalData(unittest.TestCase):
         restaurants, cls.dishes = (json.loads((DATASET / name).read_text(encoding="utf-8-sig"))
                                    for name in ("restaurants.json", "dishes.json"))
         cls.venues = {row["id"]: row for row in restaurants}
-        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
-        path = Path(folder) / "search.db"
+        path = new_database(cls)
         cls.connection = open_database(path)
         cls.addClassCleanup(cls.connection.close)
         seed.seed_catalogue(cls.connection, *seed.load_catalogue(DATASET))

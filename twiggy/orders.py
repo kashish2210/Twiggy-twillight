@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 
 from twiggy.approval import _id_hash, use_confirmation
+from twiggy.database import transaction
 
 
 STAGES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
@@ -115,8 +116,7 @@ def place_order(connection, user_id, confirmation_id, *, now=None, stage_seconds
     now = time.time() if now is None else now
     id_hash = _id_hash(confirmation_id)
     find = "SELECT * FROM orders WHERE user_id = ? AND id_hash = ?"
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with transaction(connection):
         saved = connection.execute(find, (user_id, id_hash)).fetchone()
         message = "This confirmation already placed this order. Nothing new was ordered"
         if saved is None:
@@ -261,8 +261,7 @@ def cancel_order(connection, user_id, order_id, *, now=None):
     >>> connection.close()
     """
     now = time.time() if now is None else now
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with transaction(connection):
         order = _public(_find(connection, user_id, order_id), now)
         if order["status"] == "CANCELLED":
             return order

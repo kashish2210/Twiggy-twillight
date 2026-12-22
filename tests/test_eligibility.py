@@ -2,7 +2,6 @@
 import itertools
 import json
 import os
-import tempfile
 import unittest
 from collections import Counter
 from contextlib import closing
@@ -10,6 +9,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tests.databases import new_database
 from twiggy import seed
 from twiggy.api import create_app
 from twiggy.database import open_database
@@ -82,8 +82,7 @@ class OriginalMenus(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dishes = json.loads((DATASET / "dishes.json").read_text(encoding="utf-8-sig"))
-        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
-        path = Path(folder) / "menus.db"
+        path = new_database(cls)
         with closing(open_database(path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         cls.client = cls.enterClassContext(TestClient(create_app(path)))

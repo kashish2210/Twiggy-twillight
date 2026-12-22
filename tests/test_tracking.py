@@ -1,6 +1,5 @@
 """LIFE-01, LIFE-02, MCP-08, MCP-09 and the order part of AUTH-01 to AUTH-03."""
 import os
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -9,6 +8,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
+from tests.databases import new_database
 from twiggy import accounts, seed
 from twiggy.api import create_app
 from twiggy.approval import preview_order
@@ -26,8 +26,7 @@ class Rules(unittest.TestCase):
     """Use one invented dish and an exact clock."""
 
     def setUp(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.path = Path(folder) / "tracking.db"
+        self.path = new_database(self)
         self.connection = open_database(self.path)
         self.addCleanup(self.connection.close)
         venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
@@ -146,6 +145,10 @@ class Rules(unittest.TestCase):
         self.order(user=other, now=NOW + 5)
         self.assertEqual(self.track()["order_id"], latest["order_id"])
         self.assertEqual(self.track(f" {latest['order_id'].lower()} ")["order_id"], latest["order_id"])
+        for _ in range(8):
+            # Orders placed at the same moment keep the sequence they were placed in.
+            _, latest = self.order(now=NOW + 9)
+            self.assertEqual(self.track()["order_id"], latest["order_id"])
 
     def test_parallel_cancel(self):
         """Ten cancellations at different times agree on one result."""
@@ -168,8 +171,7 @@ class ThroughMcp(unittest.TestCase):
     """Follow original orders through the authenticated endpoint."""
 
     def setUp(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.path = Path(folder) / "tracking.db"
+        self.path = new_database(self)
         with closing(open_database(self.path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         self.now = NOW

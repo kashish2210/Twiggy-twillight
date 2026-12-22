@@ -223,7 +223,7 @@ def build_server(database, clock=time.time, stage_seconds=orders.STAGE_SECONDS):
     Parameters
     ----------
     database : str or pathlib.Path
-        SQLite file already set up by :func:`twiggy.database.open_database`.
+        SQLite file or PostgreSQL address already set up by :func:`twiggy.database.open_database`.
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
     stage_seconds : float, optional

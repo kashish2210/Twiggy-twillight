@@ -2,15 +2,16 @@
 import json
 import os
 import statistics
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
 import httpx2
 from fastapi.testclient import TestClient
 
+from tests.databases import SERVER, new_database
 from tests.live import running_server
 from twiggy import accounts
 from twiggy.api import create_app
@@ -31,9 +32,7 @@ class ApiCase(unittest.TestCase):
     """Give each test a new database, a controlled clock and cheap password hashing."""
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "test.db"
+        self.path = new_database(self)
         self.now = 1_800_000_000.0
         patch = mock.patch.object(accounts, "PASSWORD_COST", (16, 8, 1))
         patch.start()
@@ -230,7 +229,13 @@ class Accounts(ApiCase):
             "email": "a@b.co", "password": secret, "profile": JUDGE})
         self.assertNotIn(secret, created.text)
         self.assertEqual(created.headers["Cache-Control"], "no-store")
-        stored = b"".join(file.read_bytes() for file in self.path.parent.iterdir())
+        if SERVER:
+            with closing(open_database(self.path)) as connection:
+                tables = [row[0] for row in connection.execute(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'twiggy'")]
+                stored = repr([list(connection.execute(f"SELECT * FROM {table}")) for table in tables]).encode()
+        else:
+            stored = b"".join(file.read_bytes() for file in self.path.parent.iterdir())
         self.assertIn(b"a@b.co", stored)
         for value in (secret, created.json()["token"]):
             self.assertNotIn(value.encode(), stored)
@@ -241,8 +246,7 @@ class LiveServer(unittest.TestCase):
 
     def test_parallel_clients_and_logs(self):
         """Parallel identical requests stay independent and logs hold no credentials."""
-        with tempfile.TemporaryDirectory() as folder, \
-                running_server(create_app(Path(folder) / "live.db")) as (base, records):
+        with running_server(create_app(new_database(self))) as (base, records):
             with httpx2.Client(base_url=base, timeout=30) as client, ThreadPoolExecutor(10) as pool:
                 tokens = list(pool.map(
                     lambda n: client.post("/api/eval/token", json=JUDGE).json()["token"], range(30)))

@@ -16,7 +16,7 @@ from twiggy import accounts, approval, cart, catalogue as store, database, eligi
 
 # Each documented module and the pages holding its reference.
 REFERENCES = ((catalogue, "api.rst"), (seed, "seed.rst"),
-              (accounts, "accounts.rst"), (database, "accounts.rst"),
+              (accounts, "accounts.rst"), (database, "environment.rst"),
               (store, "mcp.rst"), (eligibility, "eligibility.rst"),
               (search, "discovery.rst"), (cart, "cart.rst"), (approval, "approval.rst"),
               (orders, "orders.rst", "tracking.rst"),

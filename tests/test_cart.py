@@ -1,7 +1,6 @@
 """SHOP-05 to SHOP-07, SAFE-02 and SAFE-03 for carts, MCP-04, MCP-05, and cart isolation."""
 import os
 import sqlite3
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -9,10 +8,11 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from tests.databases import break_writes, new_database
 from twiggy import accounts, seed
 from twiggy.api import create_app
 from twiggy.cart import CartError, edit_cart, view_cart
-from twiggy.database import open_database
+from twiggy.database import open_database, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
@@ -27,8 +27,7 @@ class Rules(unittest.TestCase):
     """Use invented menus: R1 with four dishes, R2 with one, and closed R3."""
 
     def setUp(self):
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        self.path = Path(folder) / "cart.db"
+        self.path = new_database(self)
         self.connection = open_database(self.path)
         self.addCleanup(self.connection.close)
         venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
@@ -118,7 +117,7 @@ class Rules(unittest.TestCase):
         """A closed restaurant cannot be added to, and closing later flags the cart."""
         self.assert_refused("Shut is closed", "D6")
         self.edit("D1", quantity=2)
-        with self.connection:
+        with transaction(self.connection):
             self.connection.execute("UPDATE restaurants SET is_open = 0 WHERE id = 'R1'")
         self.assertEqual(view_cart(self.connection, self.user)["problems"], ["The restaurant is closed"])
         self.assert_refused("Demo is closed", "D1")
@@ -172,7 +171,7 @@ class Rules(unittest.TestCase):
         self.edit("D4", quantity=2)
         accounts.replace_profile(self.connection, self.user, accounts.normalize_profile(
             diet="veg", allergens=["peanut"], city="Pune"))
-        with self.connection:
+        with transaction(self.connection):
             self.connection.execute("UPDATE dishes SET price = 111 WHERE id = 'D1'")
         cart = view_cart(self.connection, self.user)
         self.assertEqual(cart["problems"], ["D4 is no longer allowed (allergen: peanut)"])
@@ -184,8 +183,7 @@ class Rules(unittest.TestCase):
         """A database failure after the old lines are deleted rolls everything back."""
         self.edit("D1", quantity=2)
         before = self.stored()
-        self.connection.execute("CREATE TEMP TRIGGER stop BEFORE INSERT ON cart_items "
-                                "BEGIN SELECT RAISE(ABORT, 'simulated'); END")
+        break_writes(self.connection, "BEFORE INSERT ON cart_items")
         with self.assertRaisesRegex(sqlite3.Error, "simulated"):
             self.edit("D2")
         self.assertEqual(self.stored(), before)
@@ -215,8 +213,7 @@ class ThroughMcp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
-        path = Path(folder) / "cart.db"
+        path = new_database(cls)
         with closing(open_database(path)) as connection:
             seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
         cls.client = cls.enterClassContext(TestClient(create_app(path)))

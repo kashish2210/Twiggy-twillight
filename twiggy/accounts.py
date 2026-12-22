@@ -10,10 +10,10 @@ import json
 import math
 import re
 import secrets
-import sqlite3
 import threading
 import time
 
+from twiggy.database import transaction
 from twiggy.seed import ALLERGENS
 
 DIETS = ("veg", "jain", "eggetarian", "nonveg")
@@ -183,8 +183,9 @@ def _write_profile(connection, user_id, profile):
     """Insert or fully replace one user's profile."""
     values = {**profile, "allergens": json.dumps(profile["allergens"]), "user_id": user_id}
     names = ", ".join(values)
-    connection.execute(f"INSERT OR REPLACE INTO profiles ({names}) "
-                       f"VALUES (:{', :'.join(values)})", values)
+    updates = ", ".join(f"{name} = excluded.{name}" for name in values)
+    connection.execute(f"INSERT INTO profiles ({names}) VALUES ({', '.join('?' * len(values))}) "
+                       f"ON CONFLICT (user_id) DO UPDATE SET {updates}", tuple(values.values()))
 
 
 def create_user(connection, profile, *, email=None, password=None, now=None):
@@ -236,13 +237,14 @@ def create_user(connection, profile, *, email=None, password=None, now=None):
         if not 8 <= len(password or "") <= 128:
             raise AccountError("password: use 8 to 128 characters")
         encoded = _encode_password(password)
-    with connection:
-        try:
-            user_id = connection.execute(
-                "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
-                (email, encoded, time.time() if now is None else now)).lastrowid
-        except sqlite3.IntegrityError:
-            raise EmailTaken("email: already registered") from None
+    with transaction(connection):
+        created = connection.execute(
+            "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (email) DO NOTHING RETURNING id",
+            (email, encoded, time.time() if now is None else now)).fetchone()
+        if created is None:
+            raise EmailTaken("email: already registered")
+        user_id = created[0]
         _write_profile(connection, user_id, profile)
     return user_id
 
@@ -291,12 +293,11 @@ def log_in(connection, email, password, *, now=None):
     """
     now = time.time() if now is None else now
     email = email.strip().lower()
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with transaction(connection):
         connection.execute("DELETE FROM login_attempts WHERE resets_at <= ?", (now,))
         count = connection.execute(
             "INSERT INTO login_attempts VALUES (?, 1, ?) ON CONFLICT (email) "
-            "DO UPDATE SET count = count + 1 RETURNING count",
+            "DO UPDATE SET count = login_attempts.count + 1 RETURNING count",
             (email, now + LOGIN_WINDOW_SECONDS)).fetchone()[0]
         if count > LOGIN_LIMIT:
             raise TooManyAttempts("Too many login attempts. Try again later")
@@ -305,7 +306,7 @@ def log_in(connection, email, password, *, now=None):
     unusable = "$".join(["scrypt", *map(str, PASSWORD_COST), "00" * 16, "00" * 64])
     if not _password_matches(password, user["password_hash"] if user else unusable) or not user:
         raise InvalidCredentials("Incorrect email or password")
-    with connection:
+    with transaction(connection):
         connection.execute("DELETE FROM login_attempts WHERE email = ?", (email,))
     return user["id"]
 
@@ -352,7 +353,7 @@ def issue_token(connection, user_id, *, now=None):
     """
     now = time.time() if now is None else now
     token = secrets.token_urlsafe(32)
-    with connection:
+    with transaction(connection):
         connection.execute("DELETE FROM access_tokens WHERE expires_at <= ?", (now,))
         connection.execute("INSERT INTO access_tokens VALUES (?, ?, ?)",
                            (_token_hash(token), user_id, now + TOKEN_SECONDS))
@@ -414,7 +415,7 @@ def revoke_token(connection, token):
     >>> revoke_token(connection, "made-up")
     >>> connection.close()
     """
-    with connection:
+    with transaction(connection):
         connection.execute("DELETE FROM access_tokens WHERE token_hash = ?", (_token_hash(token),))
 
 
@@ -495,6 +496,6 @@ def replace_profile(connection, user_id, profile):
     'Pune'
     >>> connection.close()
     """
-    with connection:
+    with transaction(connection):
         _write_profile(connection, user_id, profile)
         connection.execute("DELETE FROM confirmations WHERE user_id = ?", (user_id,))

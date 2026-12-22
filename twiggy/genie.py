@@ -9,6 +9,8 @@ import json
 import logging
 import re
 
+from twiggy.database import transaction
+
 LOG = logging.getLogger("twiggy.genie")
 MODEL_CALLS = 8
 TOOL_CALLS = 15
@@ -465,10 +467,9 @@ def save_chat(connection, user_id, turn, state):
     1
     >>> connection.close()
     """
-    with connection:
+    with transaction(connection):
         saved = connection.execute(
-            "INSERT INTO chats (user_id, turn, state) SELECT ?, 1, ? WHERE ? = 0 "
-            "ON CONFLICT (user_id) DO NOTHING" if turn == 0 else
-            "UPDATE chats SET turn = turn + 1, state = ?2 WHERE user_id = ?1 AND turn = ?3",
-            (user_id, json.dumps(state), turn))
+            "INSERT INTO chats (state, user_id, turn) VALUES (?, ?, ? + 1) ON CONFLICT (user_id) DO NOTHING"
+            if turn == 0 else "UPDATE chats SET turn = turn + 1, state = ? WHERE user_id = ? AND turn = ?",
+            (json.dumps(state), user_id, turn))
         return saved.rowcount == 1

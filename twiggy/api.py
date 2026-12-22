@@ -27,7 +27,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
 from twiggy import accounts, genie, mcp_server, model, orders
-from twiggy.database import open_database
+from twiggy.database import open_database, serve_database, transaction
 
 
 class EvalProfile(BaseModel):
@@ -193,7 +193,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
     Parameters
     ----------
     database : str, pathlib.Path or None, optional
-        SQLite file. Defaults to ``TWIGGY_DATABASE`` or ``twiggy.db``.
+        SQLite file or PostgreSQL address. Defaults to ``TWIGGY_DATABASE`` or ``twiggy.db``.
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
     ask_model : callable or None, optional
@@ -210,7 +210,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
     ValueError
         If ``TWIGGY_STAGE_SECONDS`` is not a number above zero.
     """
-    database = database or os.environ.get("TWIGGY_DATABASE", "twiggy.db")
+    database = database or os.environ.get("TWIGGY_DATABASE", "").strip() or "twiggy.db"
     bearer = HTTPBearer(auto_error=False)
     origins = os.environ.get("TWIGGY_ALLOWED_ORIGINS", "").split(",")
     stage_seconds = float(os.environ.get("TWIGGY_STAGE_SECONDS", orders.STAGE_SECONDS))
@@ -223,12 +223,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
 
     @asynccontextmanager
     async def lifespan(app):
-        """Create missing tables and keep one connection open.
-
-        SQLite checkpoints its log whenever the last connection closes. Holding
-        one open avoids that work after every request.
-        """
-        with closing(open_database(database)):
+        """Prepare the database, then accept requests until the server stops."""
+        with serve_database(database):
             async with server.session_manager.run():
                 yield
 
@@ -238,17 +234,20 @@ def create_app(database=None, clock=time.time, ask_model=None):
     # Serve both spellings directly. A redirect could change scheme behind a proxy.
     app.router.routes += [Route(path, endpoint) for path in ("/mcp", "/mcp/")]
 
-    def connection():
-        """Give each request its own database connection."""
-        with closing(open_database(database, create=False)) as opened:
-            yield opened
+    def connect():
+        """Open a connection for one ``with`` block.
 
-    Database = Annotated[object, Depends(connection)]
+        It is not a FastAPI dependency on purpose. Those stay open until the whole
+        request ends, so waiting requests could use up every shared connection.
+        """
+        return closing(open_database(database, create=False))
 
-    def current_token(db: Database,
-                      sent: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+    def current_token(sent: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
         """Return the caller's user ID and token, or answer 401."""
-        user_id = accounts.authenticate(db, sent.credentials, now=clock()) if sent else None
+        user_id = None
+        if sent:
+            with connect() as db:
+                user_id = accounts.authenticate(db, sent.credentials, now=clock())
         if user_id is None:
             raise HTTPException(401, UNAUTHORIZED,
                                 headers={"WWW-Authenticate": "Bearer"})
@@ -282,52 +281,58 @@ def create_app(database=None, clock=time.time, ask_model=None):
                                    swagger_favicon_url="/logo.svg")
 
     @app.post("/api/eval/token")
-    def eval_token(body: EvalProfile, db: Database) -> Token:
+    def eval_token(body: EvalProfile) -> Token:
         """Create a fresh evaluator user and return its bearer token."""
         profile = accounts.normalize_profile(**body.model_dump())
-        user_id = accounts.create_user(db, profile, now=clock())
-        return Token(token=accounts.issue_token(db, user_id, now=clock()))
+        with connect() as db:
+            user_id = accounts.create_user(db, profile, now=clock())
+            return Token(token=accounts.issue_token(db, user_id, now=clock()))
 
     @app.post("/api/auth/signup", status_code=201)
-    def sign_up(body: SignUp, db: Database) -> Token:
+    def sign_up(body: SignUp) -> Token:
         """Register a user with a profile and return a bearer token."""
         profile = accounts.normalize_profile(**body.profile.model_dump())
-        user_id = accounts.create_user(db, profile, email=body.email, password=body.password,
-                                       now=clock())
-        return Token(token=accounts.issue_token(db, user_id, now=clock()))
+        with connect() as db:
+            user_id = accounts.create_user(db, profile, email=body.email, password=body.password,
+                                           now=clock())
+            return Token(token=accounts.issue_token(db, user_id, now=clock()))
 
     @app.post("/api/auth/login")
-    def log_in(body: Login, db: Database) -> Token:
+    def log_in(body: Login) -> Token:
         """Exchange an email and password for a new bearer token."""
-        user_id = accounts.log_in(db, body.email, body.password, now=clock())
-        return Token(token=accounts.issue_token(db, user_id, now=clock()))
+        with connect() as db:
+            user_id = accounts.log_in(db, body.email, body.password, now=clock())
+            return Token(token=accounts.issue_token(db, user_id, now=clock()))
 
     @app.post("/api/auth/logout", status_code=204)
-    def log_out(caller: Caller, db: Database) -> None:
+    def log_out(caller: Caller) -> None:
         """Revoke the bearer token used for this request."""
-        accounts.revoke_token(db, caller[1])
+        with connect() as db:
+            accounts.revoke_token(db, caller[1])
 
     @app.get("/api/profile")
-    def read_profile(caller: Caller, db: Database) -> Profile:
+    def read_profile(caller: Caller) -> Profile:
         """Return the caller's own profile."""
-        return Profile(**accounts.get_profile(db, caller[0]))
+        with connect() as db:
+            return Profile(**accounts.get_profile(db, caller[0]))
 
     @app.put("/api/profile")
-    def update_profile(body: ProfileInput, caller: Caller, db: Database) -> Profile:
+    def update_profile(body: ProfileInput, caller: Caller) -> Profile:
         """Replace the caller's whole profile and return the stored result."""
-        accounts.replace_profile(db, caller[0], accounts.normalize_profile(**body.model_dump()))
-        return Profile(**accounts.get_profile(db, caller[0]))
+        with connect() as db:
+            accounts.replace_profile(db, caller[0], accounts.normalize_profile(**body.model_dump()))
+            return Profile(**accounts.get_profile(db, caller[0]))
 
     talking = weakref.WeakValueDictionary()
 
     def saved_chat(user_id):
         """Read a conversation with its own connection."""
-        with closing(open_database(database, create=False)) as db:
+        with connect() as db:
             return genie.load_chat(db, user_id)
 
     def store_chat(user_id, turn, state):
         """Save a conversation with its own connection."""
-        with closing(open_database(database, create=False)) as db:
+        with connect() as db:
             return genie.save_chat(db, user_id, turn, state)
 
     @app.post("/api/chat")
@@ -364,18 +369,19 @@ def create_app(database=None, clock=time.time, ask_model=None):
             return ChatAnswer(turn=turn + 1, **answer)
 
     @app.get("/api/chat")
-    def read_chat(caller: Caller, db: Database) -> ChatHistory:
+    def read_chat(caller: Caller) -> ChatHistory:
         """Return the caller's recent conversation."""
-        turn, state = genie.load_chat(db, caller[0])
+        with connect() as db:
+            turn, state = genie.load_chat(db, caller[0])
         lines = [ChatLine(role=said["role"], text=said["content"])
                  for spoken in state["turns"] for said in (spoken[0], spoken[-1])]
         last = ChatAnswer(turn=turn, **state["last"]["answer"]) if state["last"] else None
         return ChatHistory(turn=turn, lines=lines, last=last)
 
     @app.delete("/api/chat", status_code=204)
-    def forget_chat(caller: Caller, db: Database) -> None:
+    def forget_chat(caller: Caller) -> None:
         """Forget the caller's conversation. The cart and orders stay."""
-        with db:
+        with connect() as db, transaction(db):
             db.execute("DELETE FROM chats WHERE user_id = ?", (caller[0],))
 
     return app

@@ -1,4 +1,4 @@
-"""Create a local .env file by asking for the API keys.
+"""Create a local .env file by asking for the database address and the API keys.
 
 Run ``uv run python -m twiggy.setup``. The settings, their defaults and the help
 texts come from ``.env.example``. Only the standard library is used.
@@ -9,12 +9,15 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 SETTING = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
 SECRET = re.compile(r"_(KEY|TOKEN|SECRET|PASSWORD)$")
 # A value outside these characters could end early or be read differently in a .env file.
-SAFE = re.compile(r"[A-Za-z0-9._~+/=:@%-]+")
+SAFE = re.compile(r"[A-Za-z0-9._~+/=:@%?&!*,\[\]-]+")
+# This setting has a default, but the question is still worth asking. Its answer can hold a password.
+DATABASE = "TWIGGY_DATABASE"
 
 
 def _settings(text):
@@ -28,8 +31,25 @@ def _settings(text):
     return found
 
 
-def missing_keys(template, current=""):
-    """List the API keys that still need a value.
+def _check(name, value):
+    """Refuse a value that would not work, without repeating it."""
+    if not SAFE.fullmatch(value):
+        raise ValueError(f"{name} has a space or a character that is not allowed here. In a database "
+                         "password, write special characters as percent codes, such as %23 for #")
+    if name == DATABASE and not value.endswith((".db", ".sqlite")):
+        try:
+            parts = urlsplit(value)
+            valid = parts.scheme in ("postgresql", "postgres") and parts.hostname and len(parts.path) > 1
+            _ = parts.port
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError(f"{name} must look like postgresql://user:password@host:5432/name, "
+                             "or be a file name that ends in .db")
+
+
+def questions(template, current=""):
+    """List the settings to ask for.
 
     Parameters
     ----------
@@ -41,22 +61,23 @@ def missing_keys(template, current=""):
     Returns
     -------
     list of tuple
-        Name and help text of each empty setting whose name ends in ``_KEY``,
-        ``_TOKEN``, ``_SECRET`` or ``_PASSWORD``.
+        Name and help text of the database while it is still the default, and of
+        each empty setting whose name ends in ``_KEY``, ``_TOKEN``, ``_SECRET``
+        or ``_PASSWORD``.
 
     Examples
     --------
-    >>> from twiggy.setup import missing_keys
+    >>> from twiggy.setup import questions
     >>> template = "# For the chat.\\nCHAT_API_KEY=\\nPORT=8000\\n"
-    >>> missing_keys(template)
+    >>> questions(template)
     [('CHAT_API_KEY', 'For the chat.')]
-    >>> missing_keys(template, "CHAT_API_KEY=abc")
+    >>> questions(template, "CHAT_API_KEY=abc")
     []
     """
     have = _settings(current)
     return [(name, "\n".join(line.lstrip("# ") for line in comments))
             for name, (value, comments) in _settings(template).items()
-            if SECRET.search(name) and not value and not have.get(name, ("",))[0]]
+            if have.get(name, ("",))[0] in ("", value) and (name == DATABASE or SECRET.search(name) and not value)]
 
 
 def build_env(template, current="", answers=None):
@@ -70,7 +91,7 @@ def build_env(template, current="", answers=None):
         Text of an existing ``.env``. Its values, comments and extra settings
         are kept.
     answers : dict or None, optional
-        New values by name. They fill only empty settings.
+        New values by name. They replace only empty settings and defaults.
 
     Returns
     -------
@@ -81,7 +102,7 @@ def build_env(template, current="", answers=None):
     ------
     ValueError
         If an answer has a space or another character that is not safe in the
-        file. The message does not repeat the value.
+        file, or is not a database address. The message does not repeat it.
 
     Examples
     --------
@@ -96,17 +117,17 @@ def build_env(template, current="", answers=None):
     """
     answers = answers or {}
     for name, value in answers.items():
-        if value and not SAFE.fullmatch(value):
-            raise ValueError(f"{name} has a space or a character that a key cannot have")
+        if value:
+            _check(name, value)
     text = current if current.strip() else template
-    have = _settings(text)
+    have, defaults = _settings(text), _settings(template)
     lines = []
     for line in text.splitlines():
         match = SETTING.match(line)
-        if match and not have[match[1]][0] and answers.get(match[1]):
+        if match and answers.get(match[1]) and have[match[1]][0] in ("", defaults.get(match[1], ("",))[0]):
             line = f"{match[1]}={answers[match[1]]}"
         lines.append(line)
-    for name, (value, comments) in _settings(template).items():
+    for name, (value, comments) in defaults.items():
         if name not in have:
             lines += [*comments, f"{name}={answers.get(name) or value}"]
     return "\n".join(lines) + "\n"
@@ -144,7 +165,7 @@ def write_private(path, text):
 
 
 def main(folder=ROOT, ask=getpass.getpass):
-    """Ask for each missing key and write .env.
+    """Ask for the database and each missing key, and write .env.
 
     Parameters
     ----------
@@ -174,7 +195,7 @@ def main(folder=ROOT, ask=getpass.getpass):
     target = folder / ".env"
     template = (folder / ".env.example").read_text(encoding="utf-8")
     current = target.read_text(encoding="utf-8-sig") if target.exists() else ""
-    answers, wanted = {}, missing_keys(template, current)
+    answers, wanted = {}, questions(template, current)
     hint = " If Ctrl+V does nothing, right-click to paste." if sys.platform == "win32" else ""
     try:
         for name, about in wanted:
@@ -185,7 +206,7 @@ def main(folder=ROOT, ask=getpass.getpass):
                     text = build_env(template, current, answers)
                     break
                 except ValueError as error:
-                    print(f"{error}. Please paste it again.")
+                    print(f"{error}. Please try again.")
             print(f"Received {len(answers[name])} characters." if answers[name] else "Skipped.")
     except (EOFError, KeyboardInterrupt):
         print("\nStopped. Nothing was saved.")
@@ -197,10 +218,12 @@ def main(folder=ROOT, ask=getpass.getpass):
         write_private(target, text)
         print(f"\nSaved {target.name}. Settings you already had were kept. Git ignores this file.")
     for name, _ in wanted:
-        if not answers[name]:
+        if name == DATABASE:
+            print("Database: " + ("the one you gave." if answers[name] else "a local SQLite file."))
+        elif not answers[name]:
             print(f"{name} is still empty. Run this command again to add it.")
     print("\nNext, load the menus and start the server:\n"
-          "  uv run python -m twiggy.seed --dataset dataset --database twiggy.db\n"
+          "  uv run --env-file .env python -m twiggy.seed --dataset dataset\n"
           "  uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000")
     return 0
 

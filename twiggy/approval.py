@@ -10,6 +10,7 @@ import time
 
 from twiggy.accounts import get_profile
 from twiggy.cart import view_cart
+from twiggy.database import transaction
 
 CONFIRMATION_SECONDS = 5 * 60
 SECOND_APPROVAL_ABOVE = 2000
@@ -42,7 +43,8 @@ def _id_hash(confirmation_id):
 def _issue(connection, user_id, offer_hash, approvals, now):
     """Replace the user's only confirmation with a new one."""
     confirmation_id = secrets.token_urlsafe(16)
-    connection.execute("INSERT OR REPLACE INTO confirmations VALUES (?, ?, ?, ?, ?)",
+    connection.execute("DELETE FROM confirmations WHERE user_id = ?", (user_id,))
+    connection.execute("INSERT INTO confirmations VALUES (?, ?, ?, ?, ?)",
                        (user_id, _id_hash(confirmation_id), offer_hash, approvals,
                         now + CONFIRMATION_SECONDS))
     return confirmation_id
@@ -102,8 +104,7 @@ def preview_order(connection, user_id, *, now=None):
     (180, False, 300)
     >>> connection.close()
     """
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with transaction(connection):
         offer, offer_hash = _current_offer(connection, user_id)
         confirmation_id = _issue(connection, user_id, offer_hash, 0,
                                  time.time() if now is None else now)

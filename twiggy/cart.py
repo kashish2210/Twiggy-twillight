@@ -6,6 +6,7 @@ the cart exactly as it was. Prices always come from the catalogue.
 import json
 
 from twiggy.accounts import get_profile, normalize_allergens
+from twiggy.database import transaction
 from twiggy.eligibility import combine_restrictions, dish_conflicts
 from twiggy.search import travel_minutes
 
@@ -125,8 +126,7 @@ def view_cart(connection, user_id):
     """
     if connection.in_transaction:
         return _describe(connection, user_id)
-    with connection:
-        connection.execute("BEGIN")
+    with transaction(connection, write=False):
         return _describe(connection, user_id)
 
 
@@ -244,8 +244,7 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
     replace_dish_id = replace_dish_id.strip().upper() if replace_dish_id is not None else None
     if max_total is not None and max_total < 0:
         raise CartError("max_total cannot be negative")
-    with connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with transaction(connection):
         profile = get_profile(connection, user_id)
         limits, before = _load(connection, user_id)
         if replace_cart:
@@ -285,7 +284,7 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
         connection.execute(
             "INSERT INTO carts (user_id, diets, allergens, max_total, revision) VALUES (?, ?, ?, ?, 1) "
             "ON CONFLICT (user_id) DO UPDATE SET diets = excluded.diets, allergens = excluded.allergens, "
-            "max_total = excluded.max_total, revision = revision + 1",
+            "max_total = excluded.max_total, revision = carts.revision + 1",
             (user_id, json.dumps(limits["diets"]), json.dumps(limits["allergens"]), cap))
         connection.execute("DELETE FROM cart_items WHERE user_id = ?", (user_id,))
         connection.executemany("INSERT INTO cart_items VALUES (?, ?, ?, ?)", [

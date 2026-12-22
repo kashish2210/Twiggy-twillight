@@ -11,7 +11,9 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
+from tests.databases import break_writes, new_database
 from twiggy import seed
+from twiggy.database import transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
@@ -48,7 +50,7 @@ class OriginalData(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.connection = seed.open_database(":memory:")
+        cls.connection = seed.open_database(new_database(cls, memory=True))
         cls.addClassCleanup(cls.connection.close)
         cls.first = seed.seed_catalogue(cls.connection, *seed.load_catalogue(DATASET))
 
@@ -86,7 +88,8 @@ class OriginalData(unittest.TestCase):
         self.assertEqual(set(Counter(row[1] for row in dishes).values()), {25})
         opened = Counter(row[0] for row in self.connection.execute("SELECT is_open FROM restaurants"))
         self.assertEqual(opened, {1: 111, 0: 9})
-        self.assertEqual(self.connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        orphans = "SELECT id FROM dishes WHERE restaurant_id NOT IN (SELECT id FROM restaurants)"
+        self.assertEqual(self.connection.execute(orphans).fetchall(), [])
 
     def test_data_02_preserves_variants_zero_and_tags(self):
         """DATA-02: same-name dishes stay distinct and spice zero survives."""
@@ -141,7 +144,7 @@ class CorruptData(unittest.TestCase):
     """DATA-03 with fictional records, so it always runs."""
 
     def setUp(self):
-        self.connection = seed.open_database(":memory:")
+        self.connection = seed.open_database(new_database(self, memory=True))
         self.addCleanup(self.connection.close)
         self.restaurants, self.dishes = small_catalogue()
         seed.seed_catalogue(self.connection, self.restaurants, self.dishes)
@@ -202,8 +205,7 @@ class CorruptData(unittest.TestCase):
 
     def test_failed_write_rolls_back_everything(self):
         """A database failure part way through leaves the previous catalogue intact."""
-        self.connection.execute("CREATE TRIGGER stop BEFORE UPDATE ON dishes WHEN new.id = 'D2' "
-                                "BEGIN SELECT RAISE(ABORT, 'simulated'); END")
+        break_writes(self.connection, "BEFORE UPDATE ON dishes WHEN (new.id = 'D2')")
         self.restaurants[0]["rating"] = 1.0
         for dish in self.dishes:
             dish["price"] = 500
@@ -214,7 +216,7 @@ class CorruptData(unittest.TestCase):
 
     def test_reseed_restores_drift(self):
         """A locally altered price returns to the source value."""
-        with self.connection:
+        with transaction(self.connection):
             self.connection.execute("UPDATE dishes SET price = 1 WHERE id = 'D1'")
         report = seed.seed_catalogue(self.connection, self.restaurants, self.dishes)
         self.assertEqual(report["dishes"], {"inserted": 0, "updated": 1, "unchanged": 1})

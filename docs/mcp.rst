@@ -9,12 +9,13 @@ eight tools work: ``search_restaurants``, ``get_menu``, ``add_to_cart``,
 Connect a client
 ----------------
 
-Seed the catalogue, start the service and get a token.
+Create ``.env`` with the :doc:`setup command <environment>`, seed the catalogue, start
+the service and get a token.
 
 .. code-block:: console
 
-   python -m twiggy.seed --dataset dataset --database twiggy.db
-   uv run uvicorn twiggy.api:create_app --factory --port 8000
+   uv run --env-file .env python -m twiggy.seed --dataset dataset
+   uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000
 
 :doc:`accounts` shows the ``POST /api/eval/token`` request. Give the client the
 address ``http://127.0.0.1:8000/mcp`` and the header

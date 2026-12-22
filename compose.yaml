@@ -13,3 +13,20 @@ services:
       interval: 3s
       timeout: 3s
       retries: 8
+  # A disposable PostgreSQL for the tests. It keeps everything in memory. Start it with
+  # docker compose --profile test up --wait test-db
+  test-db:
+    image: postgres:18.1
+    profiles: [test]
+    command: [postgres, -c, fsync=off, -c, full_page_writes=off, -c, max_connections=300]
+    environment:
+      # Only this computer can reach it, and it never holds real data.
+      POSTGRES_PASSWORD: twiggy-test
+    ports:
+      - "127.0.0.1:${TEST_DB_PORT:-55432}:5432"
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
