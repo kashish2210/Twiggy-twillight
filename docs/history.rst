@@ -35,7 +35,7 @@ DOC-003 · Catalogue import (step 01)
 ------------------------------------
 
 - **Scope.** Added :func:`twiggy.seed.load_catalogue`,
-  :func:`twiggy.seed.validate_catalogue`, :func:`twiggy.seed.open_database`,
+  :func:`twiggy.seed.validate_catalogue`, :func:`twiggy.database.open_database`,
   :func:`twiggy.seed.seed_catalogue` and the seed command, with a
   :doc:`guide and reference <seed>`. The docs build now requires a reference
   entry and a passing example for each public function in this module.
@@ -51,3 +51,27 @@ DOC-003 · Catalogue import (step 01)
   yet agreed. No account, search, cart, order, MCP or model behavior exists.
 - **Assistance.** Claude Code wrote the importer, tests and documentation.
   Owner review remains open.
+
+DOC-004 · Accounts and profiles (step 02)
+-----------------------------------------
+
+- **Scope.** Added :doc:`accounts and profiles <accounts>`: sign-up, login,
+  logout, profile reads and updates, and ``POST /api/eval/token``. The functions
+  are in ``twiggy/accounts.py`` and the routes in ``twiggy/api.py``. Moved
+  :func:`twiggy.database.open_database` and the schema into their own module.
+  The owner chose Python, FastAPI and SQLite. The manual now uses port 8860.
+- **Verification.** On Windows with Python 3.14.6, all 27 tests passed with none
+  skipped. The 14 new tests cover AUTH-01 to AUTH-04 for users, tokens and
+  profiles, including 30 parallel evaluator users on a running server. Six
+  deliberately weakened copies (expired tokens accepted, no login limit, input
+  repeated in errors, unknown allergens ignored, misspelled profile fields
+  accepted, raw tokens stored) each failed the tests. The manual passed 84
+  docstring examples and 99 Sphinx doctests.
+- **Corrections.** Each request first re-ran the schema and closed the last
+  database connection. The service now sets up once and keeps one connection
+  open. An early version of the documented test command failed to start and was
+  replaced.
+- **Limitations.** Cart and order isolation is untested because neither exists.
+  Evaluator token requests are not rate limited. Addresses are not geocoded.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

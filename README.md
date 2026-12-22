@@ -21,4 +21,16 @@ python -m unittest tests.test_seed -v
 
 The [seed guide](docs/seed.rst) lists the checks that reject an unsafe or incomplete catalogue.
 
-The ordering service itself is in planning. The [ordering contract](docs/tools.rst) and [test plan](tests/README.md) describe its expected behavior.
+## Run the accounts service
+
+Install [uv](https://docs.astral.sh/uv/), then start the service on port 8000.
+
+```console
+uv sync
+uv run uvicorn twiggy.api:create_app --factory --port 8000
+uv run python -m unittest discover tests -v
+```
+
+It supports sign-up, login, logout, profiles and `POST /api/eval/token`. See the [accounts guide](docs/accounts.rst) for requests and security choices.
+
+Search, carts, orders, MCP and the assistant are not built yet. The [ordering contract](docs/tools.rst) and [test plan](tests/README.md) describe its expected behavior.

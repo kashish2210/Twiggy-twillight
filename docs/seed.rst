@@ -1,8 +1,8 @@
 Seed the catalogue
 ==================
 
-The seed command turns the challenge files into a SQLite database that the
-ordering service will read. It checks every record first. One bad record
+The seed command turns the challenge files into the SQLite database described
+in :doc:`accounts`. It checks every record first. One bad record
 rejects the whole import and leaves an existing database as it was.
 
 Run it
@@ -65,8 +65,6 @@ Function reference
 .. autofunction:: load_catalogue
 
 .. autofunction:: validate_catalogue
-
-.. autofunction:: open_database
 
 .. autofunction:: seed_catalogue
 

@@ -12,10 +12,11 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "examples"))
 sys.path.insert(0, str(ROOT.parent))
 import catalogue
-from twiggy import seed
+from twiggy import accounts, database, seed
 
 # Each documented module and the page holding its reference.
-REFERENCES = ((catalogue, "api.rst"), (seed, "seed.rst"))
+REFERENCES = ((catalogue, "api.rst"), (seed, "seed.rst"),
+              (accounts, "accounts.rst"), (database, "accounts.rst"))
 
 
 def verify_module(module, page):

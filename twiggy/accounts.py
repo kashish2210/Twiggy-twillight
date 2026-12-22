@@ -1,0 +1,498 @@
+"""Manage users, delivery profiles, passwords and bearer tokens.
+
+Every function receives an open connection from
+:func:`twiggy.database.open_database`. The module uses only the standard library
+and never logs or stores a raw password or token.
+"""
+import hashlib
+import hmac
+import json
+import math
+import re
+import secrets
+import sqlite3
+import threading
+import time
+
+from twiggy.seed import ALLERGENS
+
+DIETS = ("veg", "jain", "eggetarian", "nonveg")
+DEFAULT_BUDGET = 500
+MAX_BUDGET = 10_000_000
+TOKEN_SECONDS = 7 * 24 * 60 * 60
+LOGIN_LIMIT = 10
+LOGIN_WINDOW_SECONDS = 15 * 60
+
+# Median restaurant coordinates per city, used when a profile has no coordinates.
+CITY_POINTS = {
+    "Bengaluru": (12.961940, 77.595915), "Chennai": (13.063035, 80.266845),
+    "Delhi": (28.622730, 77.215905), "Hyderabad": (17.381755, 78.458080),
+    "Mumbai": (19.052700, 72.871245), "Pune": (18.512070, 73.869630),
+}
+# Everyday words for catalogue tags. A bare "nuts" excludes both nut tags.
+ALLERGEN_ALIASES = {
+    "peanuts": {"peanut"}, "groundnut": {"peanut"}, "groundnuts": {"peanut"},
+    "tree_nuts": {"tree_nut"}, "nut": {"peanut", "tree_nut"}, "nuts": {"peanut", "tree_nut"},
+    "eggs": {"egg"}, "milk": {"dairy"}, "soya": {"soy"},
+}
+
+# scrypt cost N, r, p from the OWASP password storage guidance. About 16 MB per hash.
+PASSWORD_COST = (2 ** 14, 8, 5)
+_HASH_SLOTS = threading.BoundedSemaphore(4)
+
+
+class AccountError(ValueError):
+    """Reject account input. The message is safe to show to the caller."""
+
+
+class EmailTaken(AccountError):
+    """Report that an account already uses this email."""
+
+
+class InvalidCredentials(AccountError):
+    """Report a failed login without revealing whether the email exists."""
+
+
+class TooManyAttempts(AccountError):
+    """Report that logins for this email are paused."""
+
+
+def normalize_allergens(names):
+    """Convert allergen names to catalogue tags, rejecting any unknown name.
+
+    Parameters
+    ----------
+    names : iterable of str
+        Tags or common equivalents in any letter case. Spaces and hyphens
+        match underscores.
+
+    Returns
+    -------
+    list of str
+        Distinct catalogue tags in alphabetical order. The word "nuts"
+        conservatively becomes both peanut and tree_nut.
+
+    Raises
+    ------
+    AccountError
+        If a name is unknown, because ignoring it would drop a restriction.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import normalize_allergens
+    >>> normalize_allergens(["Peanuts", "tree nut"])
+    ['peanut', 'tree_nut']
+    >>> normalize_allergens(["nuts"])
+    ['peanut', 'tree_nut']
+    >>> normalize_allergens(["sesame"])
+    Traceback (most recent call last):
+        ...
+    twiggy.accounts.AccountError: allergens: use dairy, egg, gluten, peanut, shellfish, soy, tree_nut
+    """
+    tags = set()
+    for name in [names] if isinstance(names, str) else names:
+        key = re.sub(r"[\s_-]+", "_", name.strip().casefold())
+        if key not in ALLERGENS and key not in ALLERGEN_ALIASES:
+            raise AccountError("allergens: use " + ", ".join(sorted(ALLERGENS)))
+        tags |= ALLERGEN_ALIASES.get(key, {key})
+    return sorted(tags)
+
+
+def normalize_profile(*, diet, allergens, city, budget=None, address=None, lat=None, lng=None):
+    """Check a delivery profile and fill in its documented defaults.
+
+    Parameters
+    ----------
+    diet : str
+        Exactly veg, jain, eggetarian or nonveg.
+    allergens : iterable of str
+        Names accepted by :func:`normalize_allergens`. Pass an empty list for none.
+    city : str
+        One of the six served cities, in any letter case.
+    budget : int, float or None, optional
+        Default spending limit in rupees. Fractions round down. Omit for ₹500.
+    address : str or None, optional
+        Delivery address shown to the user. It is not geocoded.
+    lat, lng : float or None, optional
+        Delivery coordinates in degrees, supplied together. Omit both to use the
+        median restaurant location of the city.
+
+    Returns
+    -------
+    dict
+        Complete profile with catalogue spelling and coordinates.
+
+    Raises
+    ------
+    AccountError
+        If any value is unknown, incomplete or out of range.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import normalize_profile
+    >>> profile = normalize_profile(diet="veg", allergens=[], city="pune")
+    >>> profile["city"], profile["budget"], profile["lat"]
+    ('Pune', 500, 18.51207)
+    >>> normalize_profile(diet="veg", allergens=[], city="Pune", budget=-1)
+    Traceback (most recent call last):
+        ...
+    twiggy.accounts.AccountError: budget: use a number from 0 to 10000000
+    """
+    if diet not in DIETS:
+        raise AccountError("diet: use " + ", ".join(DIETS))
+    known = {name.casefold(): name for name in CITY_POINTS}
+    if city.strip().casefold() not in known:
+        raise AccountError("city: use " + ", ".join(CITY_POINTS))
+    city = known[city.strip().casefold()]
+    budget = DEFAULT_BUDGET if budget is None else budget
+    if not 0 <= budget <= MAX_BUDGET:
+        raise AccountError(f"budget: use a number from 0 to {MAX_BUDGET}")
+    if (lat is None) != (lng is None):
+        raise AccountError("lat, lng: supply both or neither")
+    if lat is None:
+        lat, lng = CITY_POINTS[city]
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise AccountError("lat, lng: outside the valid range")
+    return {"diet": diet, "allergens": normalize_allergens(allergens), "city": city,
+            "address": (address or "").strip() or None, "lat": lat, "lng": lng,
+            "budget": math.floor(budget)}
+
+
+def _hash_password(password, salt, cost):
+    """Derive a password hash, limiting how many run at once to bound memory."""
+    n, r, p = cost
+    with _HASH_SLOTS:
+        return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p).hex()
+
+
+def _encode_password(password):
+    """Return a self-describing hash with a fresh random salt."""
+    salt = secrets.token_bytes(16)
+    cost = PASSWORD_COST
+    return "$".join(["scrypt", *map(str, cost), salt.hex(), _hash_password(password, salt, cost)])
+
+
+def _password_matches(password, encoded):
+    """Compare a password with a stored hash in constant time."""
+    _, n, r, p, salt, expected = encoded.split("$")
+    actual = _hash_password(password, bytes.fromhex(salt), (int(n), int(r), int(p)))
+    return hmac.compare_digest(actual, expected)
+
+
+def _write_profile(connection, user_id, profile):
+    """Insert or fully replace one user's profile."""
+    values = {**profile, "allergens": json.dumps(profile["allergens"]), "user_id": user_id}
+    names = ", ".join(values)
+    connection.execute(f"INSERT OR REPLACE INTO profiles ({names}) "
+                       f"VALUES (:{', :'.join(values)})", values)
+
+
+def create_user(connection, profile, *, email=None, password=None, now=None):
+    """Create a user and profile together, optionally with a login.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    profile : dict
+        Result of :func:`normalize_profile`.
+    email, password : str or None, optional
+        Login details, supplied together. Omit both for an evaluator user who
+        can only use an issued token. Passwords need 8 to 128 characters.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    int
+        New user ID. Every call creates a separate user.
+
+    Raises
+    ------
+    EmailTaken
+        If the email is registered, ignoring letter case.
+    AccountError
+        If the email or password is unacceptable.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> profile = normalize_profile(diet="veg", allergens=[], city="Pune")
+    >>> create_user(connection, profile), create_user(connection, profile)
+    (1, 2)
+    >>> create_user(connection, profile, email="demo@example.com", password="short")
+    Traceback (most recent call last):
+        ...
+    twiggy.accounts.AccountError: password: use 8 to 128 characters
+    >>> connection.close()
+    """
+    encoded = None
+    if email is not None or password is not None:
+        email = (email or "").strip().lower()
+        if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            raise AccountError("email: enter a valid address")
+        if not 8 <= len(password or "") <= 128:
+            raise AccountError("password: use 8 to 128 characters")
+        encoded = _encode_password(password)
+    with connection:
+        try:
+            user_id = connection.execute(
+                "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
+                (email, encoded, time.time() if now is None else now)).lastrowid
+        except sqlite3.IntegrityError:
+            raise EmailTaken("email: already registered") from None
+        _write_profile(connection, user_id, profile)
+    return user_id
+
+
+def log_in(connection, email, password, *, now=None):
+    """Check a login and return its user ID.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    email, password : str
+        Submitted login details. Email letter case is ignored.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    int
+        ID of the matching user.
+
+    Raises
+    ------
+    InvalidCredentials
+        If the email is unknown or the password is wrong. Both cases use the
+        same message and the same hashing work.
+    TooManyAttempts
+        After ten failures for one email within 15 minutes, even if this
+        password is correct.
+
+    Notes
+    -----
+    Each attempt is counted before the password is checked, so parallel guesses
+    cannot exceed the limit. A successful login clears the count.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import log_in
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> log_in(connection, "nobody@example.com", "wrong password")
+    Traceback (most recent call last):
+        ...
+    twiggy.accounts.InvalidCredentials: Incorrect email or password
+    >>> connection.close()
+    """
+    now = time.time() if now is None else now
+    email = email.strip().lower()
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("DELETE FROM login_attempts WHERE resets_at <= ?", (now,))
+        count = connection.execute(
+            "INSERT INTO login_attempts VALUES (?, 1, ?) ON CONFLICT (email) "
+            "DO UPDATE SET count = count + 1 RETURNING count",
+            (email, now + LOGIN_WINDOW_SECONDS)).fetchone()[0]
+        if count > LOGIN_LIMIT:
+            raise TooManyAttempts("Too many login attempts. Try again later")
+    user = connection.execute("SELECT id, password_hash FROM users WHERE email = ?",
+                              (email,)).fetchone()
+    unusable = "$".join(["scrypt", *map(str, PASSWORD_COST), "00" * 16, "00" * 64])
+    if not _password_matches(password, user["password_hash"] if user else unusable) or not user:
+        raise InvalidCredentials("Incorrect email or password")
+    with connection:
+        connection.execute("DELETE FROM login_attempts WHERE email = ?", (email,))
+    return user["id"]
+
+
+def _token_hash(token):
+    """Hash a random token for lookup, so a database copy reveals no credential."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def issue_token(connection, user_id, *, now=None):
+    """Issue a bearer token for one user, valid for seven days.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    user_id : int
+        Existing user who will own the token.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    str
+        Random token. Only its hash is stored, so it cannot be shown again.
+
+    Raises
+    ------
+    sqlite3.IntegrityError
+        If the user does not exist.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import authenticate, create_user, issue_token, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> user = create_user(connection, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> token = issue_token(connection, user, now=0)
+    >>> authenticate(connection, token, now=604799) == user
+    True
+    >>> authenticate(connection, token, now=604800) is None
+    True
+    >>> connection.close()
+    """
+    now = time.time() if now is None else now
+    token = secrets.token_urlsafe(32)
+    with connection:
+        connection.execute("DELETE FROM access_tokens WHERE expires_at <= ?", (now,))
+        connection.execute("INSERT INTO access_tokens VALUES (?, ?, ?)",
+                           (_token_hash(token), user_id, now + TOKEN_SECONDS))
+    return token
+
+
+def authenticate(connection, token, *, now=None):
+    """Find the user who owns a current token.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    token : str
+        Bearer value without the scheme name.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    int or None
+        User ID, or None when the token is unknown, revoked or expired.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import authenticate
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> authenticate(connection, "made-up") is None
+    True
+    >>> connection.close()
+    """
+    row = connection.execute(
+        "SELECT user_id FROM access_tokens WHERE token_hash = ? AND expires_at > ?",
+        (_token_hash(token), time.time() if now is None else now)).fetchone()
+    return row["user_id"] if row else None
+
+
+def revoke_token(connection, token):
+    """End one token immediately. Other tokens for the user keep working.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    token : str
+        Bearer value to revoke. An unknown value has no effect.
+
+    Returns
+    -------
+    None
+        The token can no longer authenticate.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import revoke_token
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> revoke_token(connection, "made-up")
+    >>> connection.close()
+    """
+    with connection:
+        connection.execute("DELETE FROM access_tokens WHERE token_hash = ?", (_token_hash(token),))
+
+
+def get_profile(connection, user_id):
+    """Read one user's email and delivery profile.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    user_id : int
+        User ID from :func:`authenticate`, never from request input.
+
+    Returns
+    -------
+    dict
+        Profile fields plus ``email``, which is None for an evaluator user.
+
+    Raises
+    ------
+    LookupError
+        If the user does not exist.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, get_profile, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> user = create_user(connection, normalize_profile(diet="jain", allergens=["soy"], city="Delhi"))
+    >>> get_profile(connection, user)["allergens"]
+    ['soy']
+    >>> get_profile(connection, 99)
+    Traceback (most recent call last):
+        ...
+    LookupError: Unknown user
+    >>> connection.close()
+    """
+    row = connection.execute(
+        "SELECT email, diet, allergens, city, address, lat, lng, budget FROM profiles "
+        "JOIN users ON users.id = user_id WHERE user_id = ?", (user_id,)).fetchone()
+    if row is None:
+        raise LookupError("Unknown user")
+    return {**dict(row), "allergens": json.loads(row["allergens"])}
+
+
+def replace_profile(connection, user_id, profile):
+    """Replace every profile field for one user.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    user_id : int
+        User ID from :func:`authenticate`, never from request input.
+    profile : dict
+        Result of :func:`normalize_profile`. Replacing the whole profile means
+        a new city can never keep the old address or coordinates.
+
+    Returns
+    -------
+    None
+        The next read shows the new profile.
+
+    Raises
+    ------
+    sqlite3.IntegrityError
+        If the user does not exist.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, get_profile, normalize_profile, replace_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> user = create_user(connection, normalize_profile(diet="veg", allergens=[], city="Delhi"))
+    >>> replace_profile(connection, user, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> get_profile(connection, user)["city"]
+    'Pune'
+    >>> connection.close()
+    """
+    with connection:
+        _write_profile(connection, user_id, profile)

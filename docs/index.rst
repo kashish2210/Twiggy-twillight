@@ -12,6 +12,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    dataexplo
    api
    seed
+   accounts
    tools
    contributing
    history

@@ -3,22 +3,23 @@ Ordering contract
 
 .. note::
 
-   These are planned interfaces from the challenge brief. Live calls,
-   tool argument schemas, errors and response examples await implementation.
+   The evaluator token request works today. See :doc:`accounts`. The MCP
+   endpoint and tools are planned interfaces from the challenge brief. Their
+   argument schemas, errors and response examples await implementation.
    The documentation server serves static pages only.
 
 Evaluator identity
 ------------------
 
-``POST /api/eval/token`` must create an independent user for every valid request.
-Two identical profiles must still have separate carts and orders.
+``POST /api/eval/token`` creates an independent user for every valid request.
+Two identical profiles must also have separate carts and orders once those exist.
 
 .. code-block:: json
 
    {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
 
-The specified result has the shape ``{"token":"..."}``. Use the returned
-value as a bearer credential for Streamable HTTP at ``/mcp``. The diet
+The specified result has the shape ``{"token":"..."}``. The returned
+value will be the bearer credential for Streamable HTTP at ``/mcp``. The diet
 vocabulary is ``veg``, ``jain``, ``eggetarian`` and ``nonveg``.
 Never paste a real bearer or confirmation value into documentation.
 

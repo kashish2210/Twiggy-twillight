@@ -16,7 +16,8 @@ napoleon_google_docstring = False
 napoleon_use_param = False
 nitpicky = True
 # Standard-library types cannot be linked from an offline build.
-nitpick_ignore = [("py:class", "sqlite3.Connection"), ("py:exc", "sqlite3.Error")]
+nitpick_ignore = [("py:class", "sqlite3.Connection"), ("py:exc", "sqlite3.Error"),
+                   ("py:exc", "sqlite3.IntegrityError")]
 exclude_patterns = ["_build", "_generated"]
 templates_path = ["_templates"]
 html_theme = "basic"
