@@ -1,11 +1,12 @@
 import React, { forwardRef, useEffect, useRef } from 'react';
-import { Alert, Badge, Button, Dropdown, Input, Segmented, Skeleton, Slider, Switch, Tag, Tooltip } from 'antd';
+import { Alert, Badge, Button, Dropdown, Input, Segmented, Skeleton, Slider, Switch, Tooltip } from 'antd';
 import { Bubble, Conversations, Prompts, Sender, ThoughtChain } from '@ant-design/x';
 import { CheckOutlined, EllipsisOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { diets, prompts, stages } from './content.js';
 import { defaults, pixelAccents, rupees } from './preferences.js';
 import { PixelIcon } from './PixelArt.jsx';
 import { LetterRings, MotionButton, PixelGenie } from './PixelGenie.jsx';
+import { OrderScene } from './OrderScene.jsx';
 
 /** Give the composer a persistent accessible name even when the placeholder disappears. */
 const MessageInput = forwardRef(function MessageInput(props, ref) {
@@ -69,14 +70,17 @@ function Activity({ steps, streaming }) {
   </details>;
 }
 
-/** Render authoritative preview and order totals from the final response. */
-function FinalCard({ answer, disabled, send, onTrack }) {
+/** Keep the approved order's scene visible beside chat when tracking lives in a drawer. */
+function FinalCard({ answer, disabled, send, onTrack, inlineTracking, animation }) {
   if (!answer) return null;
   const { kind, preview, order } = answer;
-  if (kind === 'placed' && order) return <div className="final-card">
-    <span className="final-mark"><CheckOutlined /></span>
-    <div><strong>Order placed</strong><small>{order.order_id} · {rupees(order.total)}</small></div>
-    <Button onClick={onTrack}>Track order</Button>
+  if (kind === 'placed' && order) return <div className="placed-card">
+    {inlineTracking && <OrderScene tracking={inlineTracking} expectedId={order.order_id} animation={animation} inline />}
+    <div className="final-card">
+      <span className="final-mark"><CheckOutlined /></span>
+      <div><strong>Order placed</strong><small>{order.order_id} · {rupees(order.total)}</small></div>
+      <Button onClick={onTrack}>Track order</Button>
+    </div>
   </div>;
   if (kind !== 'approval') return null;
   return <div className="final-card">
@@ -90,12 +94,13 @@ function FinalCard({ answer, disabled, send, onTrack }) {
 
 /** Display streamed chat, pixel reactions and an input that submits only explicit user replies. */
 export const ChatPanel = forwardRef(function ChatPanel({
-  work, draft, setDraft, onSend, showSteps, onTrack, motion, reducedMotion, toggleMotion,
+  work, draft, setDraft, onSend, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking,
 }, ref) {
   const scroll = useRef(null);
   const bottom = useRef(null);
   const nearEnd = useRef(true);
   const hasChat = Boolean(work.chat.lines.length || work.pending);
+  const inlineOrderId = inlineTracking?.events.at(-1)?.order_id;
   const animation = { motion, reducedMotion, toggleMotion };
   const items = work.chat.lines.map((line,index) => ({
     key: String(index), role: line.role === 'assistant' ? 'ai' : 'user', content: line.text,
@@ -108,7 +113,7 @@ export const ChatPanel = forwardRef(function ChatPanel({
       if (!hasChat) scroll.current.scrollTop = 0;
       else if (nearEnd.current) scroll.current.scrollTop = scroll.current.scrollHeight;
     }
-  }, [work.chat.lines, work.pending, work.live, hasChat]);
+  }, [work.chat.lines, work.pending, work.live, hasChat, inlineOrderId]);
 
   return <section className="chat-panel" ref={ref} aria-label="Chat with Genie" data-motion={motion ? 'play' : 'stop'}>
     {hasChat && motion && <LetterRings />}
@@ -127,7 +132,8 @@ export const ChatPanel = forwardRef(function ChatPanel({
         }} />
         {showSteps && <Activity steps={trace} streaming={work.working} />}
         {work.working && !work.live.text && <p className="waiting" role="status"><LoadingOutlined /> Waiting for Genie’s reply</p>}
-        {!work.pending && <FinalCard answer={work.chat.last} disabled={work.working} send={onSend} onTrack={onTrack} />}
+        {!work.pending && <FinalCard answer={work.chat.last} disabled={work.working} send={onSend} onTrack={onTrack}
+          inlineTracking={inlineTracking} animation={animation} />}
       </div>}
       <div ref={bottom} />
     </div>
@@ -174,33 +180,34 @@ function CartPane({ cart, error, token, refresh, openAccount, send }) {
   </div>;
 }
 
-/** Display real tracking events or clearly labeled future stages in the simulated lifecycle. */
-function Timeline({ tracking, retry, compact }) {
+/** Show the latest scene alongside the stream history. Cancelled orders have no upcoming stages. */
+function Timeline({ tracking, retry, compact, animation }) {
   const last = tracking.events.at(-1);
   const cancelled = last?.status === 'CANCELLED';
   const list = cancelled ? [...stages.filter(([id]) => tracking.events.some(item => item.status === id)), ['CANCELLED','Cancelled']] : stages;
   return <div className={'order-timeline ' + (compact ? 'compact-timeline' : '')}>
     {tracking.error && <Alert type="warning" message={tracking.error} action={<Button size="small" onClick={retry}>Retry</Button>} />}
-    {last ? <div className="tracking-summary"><div><strong>{last.restaurant}</strong><small>{last.order_id}</small></div>
-      <Tag color={cancelled ? 'red' : tracking.state === 'live' ? 'green' : 'default'}>{tracking.state === 'live' ? 'Live' :
-        tracking.state === 'reconnecting' ? 'Reconnecting' : cancelled ? 'Cancelled' : last.final ? 'Complete' : 'Paused'}</Tag></div>
+    {last ? <div className="tracking-summary"><strong>{last.restaurant}</strong><small>{last.order_id}</small></div>
       : <p className="tracking-intro">{tracking.state === 'loading' ? 'Checking for an order…' : 'Live updates appear here once you place an order.'}</p>}
+    <div className="tracking-detail">
+    <OrderScene tracking={tracking} animation={animation} />
     <ol>
       {list.map(([id,label]) => {
         const reached = tracking.events.find(item => item.status === id);
         const current = reached && id === last?.status;
-        return <li key={id} className={current ? 'current' : reached ? 'reached' : ''}>
+        return <li key={id} aria-current={current ? 'step' : undefined} className={current ? 'current' : reached ? 'reached' : ''}>
           <span className="stage-dot">{reached && !current ? <CheckOutlined /> : null}</span>
           <div><strong>{label}</strong>{reached && <small>{reached.text}</small>}</div>
           {reached && <time dateTime={reached.since}>{new Intl.DateTimeFormat('en-IN', {hour:'numeric',minute:'2-digit'}).format(new Date(reached.since))}</time>}
         </li>;
       })}
     </ol>
+    </div>
   </div>;
 }
 
-/** Share the selected theme between the cart and tracking. Only real events populate the timeline. */
-export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retry }) {
+/** Use the same tracking events and animation preference in both the cart summary and full tracker. */
+export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retry, animation }) {
   const compactTracking = tab === 'cart' && !work.cart?.lines?.length;
   return <aside className="order-panel" aria-label="Order workspace">
     <div className="order-title"><span className="order-symbol"><PixelIcon name="basket" /></span>
@@ -216,8 +223,8 @@ export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retr
     {tab === 'cart' ? <>
       <CartPane cart={work.cart} error={work.cartError} token={work.token} refresh={work.refreshCart} openAccount={openAccount} send={send} />
       {compactTracking && <div className="tracking-section"><div className="tracking-title"><PixelIcon name="clock" /> <h3>Order tracking</h3></div>
-        <Timeline tracking={tracking} retry={retry} compact /></div>}
-    </> : <div className="tracking-section standalone"><Timeline tracking={tracking} retry={retry} /></div>}
+        <Timeline tracking={tracking} retry={retry} animation={animation} compact /></div>}
+    </> : <div className="tracking-section standalone"><Timeline tracking={tracking} retry={retry} animation={animation} /></div>}
   </aside>;
 }
 

@@ -73,6 +73,33 @@ explicitly reply.
 The artwork uses original SVG shapes. The browser loads Pixelify Sans and
 Geist Mono locally. The build includes their licenses in ``font-licenses.txt``.
 
+Follow a pixel order
+--------------------
+
+After you approve a preview and the server places the order, the order
+panel switches to **Tracking**. On a phone or in focus mode, the scene
+appears with the placement reply. Choose **Track order** for the full
+history and timestamps.
+
+Each scene follows a status from the server.
+
+- ``PLACED`` prints the kitchen ticket.
+- ``ACCEPTED`` shows the chef checking the ticket.
+- ``PREPARING`` shows the chef tossing vegetables in a steaming wok.
+- ``OUT_FOR_DELIVERY`` sends the scooter through a night street.
+- ``DELIVERED`` leaves a bag at the door.
+- ``CANCELLED`` marks the ticket with a cross and ends the animation.
+
+Try **Pause pixel animation** during preparation. The chef stops moving,
+but the next status can still replace the chef with a stationary scooter.
+The motion preference also applies to chat. If the stream disconnects,
+the last scene holds still while the browser reconnects. The scenery
+illustrates the stage only. It gives no location or estimate of distance.
+
+To inspect all six scenes without an account, open ``/test/tracking.html``
+on the Vite development server. This gallery uses fixed examples and
+does not place orders. It is excluded from the production build.
+
 How the browser uses the API
 ----------------------------
 
@@ -99,7 +126,7 @@ inspired by `The Content Architecture <https://www.contentarchitecture.dev/>`_.
 Verify a change
 ---------------
 
-Run ``npm --prefix web test`` for the transport and preference checks and
+Run ``npm --prefix web test`` for transport, preferences and tracking and
 ``npm --prefix web run build`` for the production bundle. In the browser,
 verify an empty cart, a real preview, explicit approval, live tracking and
 session recovery. Verify drag, collapse and restore, saved preferences and

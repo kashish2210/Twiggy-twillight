@@ -41,6 +41,25 @@ Pixel mode in the web workspace
   SVG artwork, implemented the theme, tested the interaction and updated
   the guide.
 
+Pixel scenes for live orders
+----------------------------
+
+- **Scope.** In :doc:`web`, documented the tracking panel, chat preview
+  and development gallery. ``useTracking`` resumes the same order.
+  ``recordStatus`` rejects late or unrelated events. ``orderScene``,
+  ``OrderScene`` and ``StreetRide`` turn confirmed stages into pixel art
+  and respect the workspace motion preference.
+- **Verification.** All 10 frontend tests, 11 backend tracking tests and
+  the production build passed. A browser followed a simulated order
+  through all five stages with a scripted model and disposable SQLite
+  database. Checked pause during a status change, reload during cooking,
+  mobile tracking and the six gallery scenes.
+- **Limitations.** Cancellation and reconnection state were tested with
+  fixtures. The browser run used a local server. Vite still warns about
+  the main bundle size.
+- **Assistance.** Codex drew and animated the SVG scenes, connected them
+  to the existing event stream, added tests and updated the guide.
+
 DOC-001 · Test planning
 -----------------------
 

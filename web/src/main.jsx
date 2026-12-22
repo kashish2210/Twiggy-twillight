@@ -35,7 +35,12 @@ export default function App() {
   const narrow = useMedia('(max-width: 1040px)');
   const reducedMotion = useMedia('(prefers-reduced-motion: reduce)');
   const usesDrawers = narrow || preferences.layout === 'focus';
-  const tracking = useTracking(work.token, orderId, retryTracker, work.expire, work.chat.last?.order?.order_id);
+  const placedId = work.chat.last?.kind === 'placed' ? work.chat.last.order?.order_id : '';
+  const tracking = useTracking(work.token, placedId || orderId, retryTracker, work.expire);
+  const animation = {
+    motion: preferences.pixelMotion && !reducedMotion, reducedMotion,
+    toggleMotion: () => setPreferences(current => ({ ...current, pixelMotion: !current.pixelMotion })),
+  };
   const color = pixelAccents[preferences.pixelAccent];
 
   useEffect(() => {
@@ -46,8 +51,10 @@ export default function App() {
     setTab('cart');
   }, [work.token]);
   useEffect(() => {
-    if (work.chat.last?.order?.order_id) setOrderId(work.chat.last.order.order_id);
-  }, [work.chat.last?.order?.order_id]);
+    if (!placedId) return;
+    setOrderId(placedId);
+    setTab('track');
+  }, [placedId]);
   useEffect(() => {
     if (!usesDrawers) setDrawer(value => ['nav','order'].includes(value) ? null : value);
   }, [usesDrawers]);
@@ -106,10 +113,9 @@ export default function App() {
     onClear={clearConversation} onProfile={openProfile} onSettings={() => setDrawer('settings')}
     onConnect={() => { setDrawer(null); setCopied(false); setDialog('connect'); }} />;
   const chat = <ChatPanel work={work} draft={draft} setDraft={setDraft} onSend={send}
-    motion={preferences.pixelMotion && !reducedMotion} reducedMotion={reducedMotion}
-    toggleMotion={() => setPreferences(current => ({ ...current, pixelMotion: !current.pixelMotion }))}
+    {...animation} inlineTracking={usesDrawers && drawer !== 'order' ? tracking : null}
     showSteps={preferences.showSteps} onTrack={openTracking} />;
-  const order = <OrderPanel work={work} tracking={tracking} tab={tab} onTab={setTab}
+  const order = <OrderPanel work={work} tracking={tracking} tab={tab} onTab={setTab} animation={animation}
     openAccount={openProfile} send={send} retry={() => setRetryTracker(n => n + 1)} />;
 
   return <XProvider theme={{

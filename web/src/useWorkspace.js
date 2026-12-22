@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, events, json, request, viewCart } from './api.js';
+import { recordStatus } from './tracking.js';
 
 const emptyChat = { lines: [], turn: 0, last: null };
 const noSteps = { text: '', steps: [] };
@@ -194,38 +195,44 @@ export function useWorkspace() {
     problem, setSession, logout, clearChat, send, saveProfile, refreshCart, expire };
 }
 
-/** Follow the caller's latest order and resume with the last server event ID after a disconnect. */
-export function useTracking(token, orderId, retryKey, expire, refreshVersion) {
+/** Follow one order per session. Pin the first latest-order event and resume that order after a disconnect. */
+export function useTracking(token, orderId, retryKey, expire) {
   const [tracking, setTracking] = useState({ events: [], state: 'empty', error: '' });
   useEffect(() => {
     const controller = new AbortController();
     let timer, lastId, tries = 0;
+    let currentOrder = orderId;
+    let history = [];
     setTracking({ events: [], state: token ? 'loading' : 'empty', error: '' });
     if (!token) return;
+    /** Resume after the last event and unfreeze the saved scene once the stream reconnects. */
     async function follow() {
       let final = false;
       try {
-        const path = '/api/orders/' + encodeURIComponent(orderId || 'latest') + '/stream';
+        const path = '/api/orders/' + encodeURIComponent(currentOrder || 'latest') + '/stream';
         const response = await request(path, {
           token, signal: controller.signal,
           headers: { Accept: 'text/event-stream', ...(lastId ? { 'Last-Event-ID': lastId } : {}) },
         });
+        if (controller.signal.aborted) return;
         if (response.status === 204) {
           setTracking(value => ({ ...value, state: 'complete', error: '' }));
           return;
         }
+        if (history.length) setTracking({ events: history, state: 'live', error: '' });
         for await (const frame of events(response)) {
           if (controller.signal.aborted) return;
           if (frame.data.type === 'stopped') { expire(); return; }
           if (frame.data.type !== 'status') continue;
           if (frame.id && frame.id === lastId) continue;
+          const next = recordStatus(history, frame.data, currentOrder);
+          if (next === history) continue;
+          history = next;
+          currentOrder = frame.data.order_id;
           lastId = frame.id;
           final = frame.data.final;
           tries = 0;
-          setTracking(value => ({
-            events: [...value.events, frame.data],
-            state: final ? 'complete' : 'live', error: '',
-          }));
+          setTracking({ events: history, state: final ? 'complete' : 'live', error: '' });
         }
         if (final) return;
         throw new Error('Order updates disconnected.');
@@ -243,6 +250,6 @@ export function useTracking(token, orderId, retryKey, expire, refreshVersion) {
     }
     void follow();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [token, orderId, retryKey, expire, refreshVersion]);
+  }, [token, orderId, retryKey, expire]);
   return tracking;
 }

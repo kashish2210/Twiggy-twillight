@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie · Tracking preview</title>
+  <style>
+    #root { max-width: 930px; margin: auto; padding: clamp(14px, 4vw, 36px) }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+    h1 { font: 600 clamp(24px, 5vw, 44px)/1 var(--display); margin: 0 }
+    h1 span { color: var(--accent) }
+    p { color: var(--muted); font-size: 12px; margin: 14px 0 26px }
+    main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,300px),1fr)); gap: 20px; container-type: inline-size }
+    main .scene-stream { display: none }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="./tracking-preview.jsx"></script>
+</body>
+</html>

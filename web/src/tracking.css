@@ -1,0 +1,78 @@
+/* Keep the artwork above the timeline in the rail, beside it in a wide stacked panel. */
+.tracking-section { container-type: inline-size }
+.tracking-summary { align-items: baseline; flex-wrap: wrap; margin: 0 0 10px; overflow-wrap: anywhere }
+.tracking-summary small { font-size: 10px; margin: 0 }
+.compact-timeline { margin-top: 10px }
+.tracking-detail ol { margin-block: 15px 4px }
+.tracking-detail li.current strong { color: var(--accent) }
+.tracking-detail li.current .stage-dot { box-shadow: 0 0 0 3px var(--soft) }
+.order-scene {
+  margin: 0 auto; width: 100%; max-width: 460px; overflow: hidden;
+  border: 1px solid #494652; border-radius: 3px; background: var(--surface);
+  box-shadow: 3px 3px #0c0c0f;
+}
+.order-scene svg:not(.pixel-icon) { display: block; width: 100%; aspect-ratio: 2; overflow: hidden }
+.order-scene figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 5px;
+  min-height: 45px; padding: 7px 10px; border-top: 1px solid #514b52;
+}
+.order-scene [role="status"] { display: flex; align-items: center; gap: 5px 12px; flex-wrap: wrap }
+.order-scene strong { font: 600 clamp(17px,6.8cqw,22px)/1.05 var(--display); color: var(--accent); letter-spacing: -.03em }
+.order-scene[data-status="CANCELLED"] strong { color: #ff9c87 }
+.order-scene[data-status="DELIVERED"] strong { color: #a7e4a2 }
+.scene-stream { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 6px }
+.scene-stream::before { content: ""; width: 5px; height: 5px; background: currentColor }
+.order-scene[data-live="true"] .scene-stream::before { background: #9bdf90; box-shadow: 0 0 0 2px #97db8625 }
+.order-scene .motion-toggle { width: 28px; height: 28px; font-size: 11px; flex: none }
+.placed-card:has(.order-scene) { max-width: 460px; margin: 12px auto 0 }
+.placed-card .order-scene + .final-card { margin-top: 8px; font-size: 13px }
+@container (min-width: 510px) {
+  .tracking-detail:has(.order-scene) { display: grid; grid-template-columns: minmax(220px,1fr) minmax(210px,1fr); gap: 22px; align-items: start }
+  .tracking-detail:has(.order-scene) ol { margin-block: 0 }
+}
+
+/* These loops move individual parts of the illustration. Only server events change the scene. */
+.order-slip { animation: ticket-print 2.4s steps(7) infinite }
+.cook-ticket { animation: ticket-check 2.4s steps(3) infinite }
+.cook-head { animation: chef-nod 1.8s steps(2) infinite }
+.cook-eyes { transform-box: fill-box; transform-origin: center; animation: blink 3.7s steps(1) infinite }
+.pan-toss { transform-origin: 70px 46px; animation: pan-flip 1.8s steps(6) infinite }
+.wok-veg { transform-origin: 104px 43px; animation: veg-flip 1.8s steps(8) infinite }
+.gas-flame { transform-origin: 102px 58px; animation: gas .48s steps(3) infinite }
+.wok-steam { animation: simmer 1.8s steps(8) infinite }
+@keyframes ticket-print { 0%,12% { transform: translateY(12px) } 55%,93% { transform: none } 100% { transform: translateY(12px) } }
+@keyframes ticket-check { 0%,100% { transform: none } 50% { transform: translateY(-3px) } }
+@keyframes chef-nod { 0%,100% { transform: none } 40%,55% { transform: translateY(2px) } }
+@keyframes pan-flip {
+  0%,28%,75%,100% { transform: none }
+  36% { transform: translate(-2px,1px) rotate(5deg) }
+  47% { transform: translate(2px,-2px) rotate(-12deg) }
+  61% { transform: translate(1px,-1px) rotate(-3deg) }
+}
+@keyframes veg-flip {
+  0%,40%,74%,100% { transform: none }
+  50% { transform: translate(-2px,-9px) rotate(-12deg) }
+  56% { transform: translate(0,-13px) rotate(4deg) }
+  63% { transform: translate(3px,-11px) rotate(12deg) }
+}
+@keyframes gas { 0%,100% { transform: scaleY(.66) } 50% { transform: scaleY(1.15) } }
+@keyframes simmer { 0% { transform: translateY(4px); opacity: 0 } 28% { opacity: .75 } 70%,100% { transform: translateY(-8px); opacity: 0 } }
+.ride-skyline { animation: street-pass 9s steps(160) infinite }
+.ride-lamps { animation: street-pass 3s steps(160) infinite }
+.ride-lanes { animation: street-lines .45s steps(20) infinite }
+.ride-body { animation: rider-bob .6s steps(1) infinite }
+.ride-head { animation: rider-bob 1.2s steps(1) infinite reverse }
+.ride-scarf { transform-origin: 75px 28px; animation: scarf-wave .45s steps(3) infinite }
+.ride-spokes { transform-origin: 0 0; animation: spokes .28s steps(4) infinite }
+.ride-streaks { animation: air-pass .8s steps(14) infinite }
+@keyframes street-pass { to { transform: translateX(-160px) } }
+@keyframes street-lines { to { transform: translateX(-40px) } }
+@keyframes rider-bob { 50% { transform: translateY(-1px) } }
+@keyframes scarf-wave { 0%,100% { transform: none } 50% { transform: rotate(10deg) } }
+@keyframes spokes { to { transform: rotate(90deg) } }
+@keyframes air-pass { 0% { opacity: 0 } 35% { opacity: .85 } 100% { transform: translateX(-16px); opacity: 0 } }
+.order-scene[data-moving="false"] svg * { animation-play-state: paused }
+.order-scene[data-status="CANCELLED"] .order-slip { animation: none }
+@media (prefers-reduced-motion: reduce) {
+  .order-scene svg * { animation: none!important }
+}
