@@ -10,6 +10,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
 
    quickstart
    environment
+   docker
    dataexplo
    api
    seed

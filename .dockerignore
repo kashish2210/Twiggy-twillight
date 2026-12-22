@@ -1,0 +1,11 @@
+# Only the application enters the images. The dataset, private notes and .env stay out.
+*
+!pyproject.toml
+!uv.lock
+!twiggy/
+!web/
+web/node_modules/
+web/dist/
+web/test/
+**/__pycache__/
+**/.env*

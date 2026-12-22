@@ -145,7 +145,8 @@ def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
     -----
     Every answer starts Claude Code once, in an empty folder, with its own tools,
     settings and memory off. It can only propose Genie's tools, as with any other
-    model. API keys and Twiggy's settings are not passed on to it.
+    model. API keys and Twiggy's settings are not passed on to it, except its own
+    sign-in token ``CLAUDE_CODE_OAUTH_TOKEN`` if that is set.
 
     Examples
     --------
@@ -174,8 +175,13 @@ def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
                        "--json-schema", json.dumps(schema), "--system-prompt-file", "system.txt",
                        "--tools", "", "--strict-mcp-config", "--safe-mode", "--disable-slash-commands",
                        "--no-session-persistence"]
+            env = {key: value for key, value in os.environ.items() if not key.upper().startswith(private)}
+            # In Docker there is no saved sign-in, so the owner's token takes its place.
+            token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
+            if token:
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = token
             options = {"input": json.dumps(messages[1:], ensure_ascii=False), "cwd": folder, "timeout": CLI_SECONDS,
-                       "env": {key: value for key, value in os.environ.items() if not key.upper().startswith(private)}}
+                       "env": env}
             try:
                 if heard:
                     done = watch([*command, "--output-format", "stream-json", "--verbose", "--include-partial-messages"],
@@ -200,7 +206,8 @@ def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
         if not isinstance(data, dict) or data.get("is_error"):
             status = data.get("api_error_status") if isinstance(data, dict) else None
             raise ModelError(f"Claude Code refused the request ({status}). Check that it is signed in with "
-                             "claude auth status, and that the plan has use left", retry=status in (500, 502, 503, 529))
+                             "claude auth status, or in Docker that CLAUDE_CODE_OAUTH_TOKEN is set, "
+                             "and that the plan has use left", retry=status in (500, 502, 503, 529))
         try:
             answer = data["structured_output"]
             requests = [{"id": f"cli-{uuid.uuid4().hex}", "type": "function", "function": {

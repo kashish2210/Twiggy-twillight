@@ -500,7 +500,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
         """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
         if ask_model is None:
-            raise HTTPException(503, "Genie has no AI model. Set OPENROUTER_API_KEY and restart")
+            raise HTTPException(503, "Genie has no AI model. Set OPENROUTER_API_KEY, or GENIE_MODEL to claude-cli/sonnet, and restart")
         lock = talking.setdefault(user_id, asyncio.Lock())
         async with lock:
             turn, state = await run_in_threadpool(saved_chat, user_id)

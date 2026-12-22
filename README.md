@@ -10,7 +10,17 @@ Open the [menu explorer](http://127.0.0.1:8860/). Select **Try example**, then e
 
 The documentation build runs the notebook and checks the function examples. Document each function alongside its implementation, follow the [authoring guide](docs/contributing.rst), and record changes in the [documentation and AI-use log](docs/history.rst).
 
-## Run the service
+## Run everything in Docker
+
+Place the challenge files in `dataset/` and run one command.
+
+```console
+docker compose up --build --wait
+```
+
+The web app is on [port 8861](http://127.0.0.1:8861/) and the manual on [port 8860](http://127.0.0.1:8860/). The API, the menus and a PostgreSQL database start behind them. The [Docker guide](docs/docker.rst) shows how to give Genie an AI model.
+
+## Run the service without Docker
 
 Install [uv](https://docs.astral.sh/uv/) and place the challenge files in `dataset/` as described in the [test plan](tests/README.md). Then set up, load the menus and start the service on port 8000.
 

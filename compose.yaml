@@ -1,3 +1,6 @@
+# docker compose up --build --wait starts everything:
+#   the web app on http://127.0.0.1:8861 and the manual on http://127.0.0.1:8860
+# Keys come from .env. See docs/docker.rst.
 services:
   docs:
     build:
@@ -13,6 +16,77 @@ services:
       interval: 3s
       timeout: 3s
       retries: 8
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8861}:8080"
+    read_only: true
+    tmpfs: [/data, /config]
+    cap_drop: [ALL]
+    # The Caddy program asks for this right when it starts, even on a high port.
+    cap_add: [NET_BIND_SERVICE]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  api:
+    build: &app
+      context: .
+      target: local
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      # Docker has its own database. The address in .env is for running without Docker.
+      TWIGGY_DATABASE: &database postgresql://postgres:twiggy-local@db:5432/postgres
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      GENIE_MODEL: ${GENIE_MODEL:-}
+      TWIGGY_STAGE_SECONDS: ${TWIGGY_STAGE_SECONDS:-30}
+      TWIGGY_ALLOWED_ORIGINS: ${TWIGGY_ALLOWED_ORIGINS:-}
+    networks: [default, inside]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/logo.svg', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  # Loads the menus and stops. Repeating it is safe.
+  seed:
+    build: *app
+    command: [python, -m, twiggy.seed, --dataset, /dataset]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TWIGGY_DATABASE: *database
+    networks: [inside]
+    volumes:
+      - ./dataset:/dataset:ro
+    read_only: true
+    cap_drop: [ALL]
+  db:
+    image: postgres:18.1
+    environment:
+      # Only the containers above can reach it, on a network without internet access.
+      POSTGRES_PASSWORD: twiggy-local
+    networks: [inside]
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   # A disposable PostgreSQL for the tests. It keeps everything in memory. Start it with
   # docker compose --profile test up --wait test-db
   test-db:
@@ -30,3 +104,8 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+networks:
+  inside:
+    internal: true
+volumes:
+  database:

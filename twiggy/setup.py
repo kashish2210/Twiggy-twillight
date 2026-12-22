@@ -222,7 +222,9 @@ def main(folder=ROOT, ask=getpass.getpass):
             print("Database: " + ("the one you gave." if answers[name] else "a local SQLite file."))
         elif not answers[name]:
             print(f"{name} is still empty. Run this command again to add it.")
-    print("\nNext, load the menus and start the server:\n"
+    print("\nNext, start everything in Docker:\n"
+          "  docker compose up --build --wait\n"
+          "Or load the menus and start only the server:\n"
           "  uv run --env-file .env python -m twiggy.seed --dataset dataset\n"
           "  uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000")
     return 0

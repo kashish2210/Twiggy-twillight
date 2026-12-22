@@ -1,0 +1,19 @@
+# Serves the built web app and passes the API routes on, so the browser sees one address.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	@api path /api/* /mcp /mcp/* /logo.svg
+	handle @api {
+		reverse_proxy api:8000
+	}
+	handle {
+		root * /srv
+		encode
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+}

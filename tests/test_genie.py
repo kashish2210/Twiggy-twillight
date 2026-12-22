@@ -525,6 +525,14 @@ class ClaudeCode(unittest.TestCase):
         self.assertNotIn("secret", json.dumps([command, dict(given["env"])]))
         self.assertFalse(os.path.exists(given["cwd"]))
 
+    def test_sign_in_token(self):
+        """The owner's sign-in token reaches Claude Code, and an empty one from .env does not hide the saved sign-in."""
+        for token in ("sign-in-token", ""):
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": token}):
+                env = self.ask({"is_error": False, "structured_output": {"reply": "Hi", "tool_calls": []}})[1]["env"]
+            self.assertEqual(env.get("CLAUDE_CODE_OAUTH_TOKEN", ""), token)
+            self.assertEqual("CLAUDE_CODE_OAUTH_TOKEN" in env, bool(token))
+
     def test_faults(self):
         """Each fault is a clean error, and only passing faults are retried."""
         for result, retry in ((subprocess.TimeoutExpired("claude", 1), True), (OSError("secret"), False), ("oops", True),

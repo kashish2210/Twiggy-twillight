@@ -8,7 +8,8 @@ the workspace layout.
 Run locally
 -----------
 
-Start the API from a seeded database as described in :doc:`environment`.
+To run the finished app without Node.js, see :doc:`docker`. To work on its code,
+start the API from a seeded database as described in :doc:`environment`.
 Keep the existing API command running on port 8000. In another terminal run
 these commands from the repository root. Use Node.js 22.12 or later.
 

@@ -531,3 +531,19 @@ DOC-023 · Submission rehearsal (step 15)
   dedicated secret scanner. Later changes to the web workspace were not rehearsed.
 - **Assistance.** Claude Code ran the rehearsal and wrote the check and documentation. Owner
   review remains open.
+
+DOC-024 · Everything in Docker
+------------------------------
+
+- **Scope.** ``docker compose up --build --wait`` now starts the web app, the API, a
+  PostgreSQL database with the menus, and this manual. Added :doc:`docker`. In Docker,
+  Genie can use your own Claude plan through ``CLAUDE_CODE_OAUTH_TOKEN``, which
+  ``claude_cli`` passes on only to Claude Code. The setup command asks for it.
+- **Verification.** The outside check passed 16 of 16 through the web address. Its first
+  run found that ``/mcp/`` was not passed on, which is fixed. Accounts and tokens survived
+  a new API container. With an invalid token, Claude Code started in the container and
+  reported a failed sign-in.
+- **Limitations.** Genie has not yet answered in Docker with a real sign-in. The images are for
+  one computer and are not a deployment.
+- **Assistance.** Claude Code wrote the setup, tests and documentation. Owner review
+  remains open.

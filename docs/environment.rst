@@ -14,7 +14,7 @@ What happens
 
 1. **Database.** Paste a PostgreSQL address, or press Enter to use a local SQLite file.
 2. **API keys.** For each key, it says what the key is for. Press Enter alone to skip.
-3. It writes ``.env`` and prints the commands that load the menus and start the server.
+3. It writes ``.env`` and prints the commands that start Twiggy, with or without Docker.
 
 What you paste stays hidden, because it can hold a password. You see only how many
 characters arrived. Everything except :doc:`Genie <genie>` works without a key.
@@ -67,6 +67,10 @@ Settings
    * - ``OPENROUTER_API_KEY``
      - Asked
      - Genie's AI model through OpenRouter. Give the key a low credit limit.
+   * - ``CLAUDE_CODE_OAUTH_TOKEN``
+     - Asked
+     - Your Claude Code sign-in for ``claude-cli/sonnet`` in :doc:`Docker <docker>`.
+       Leave it empty otherwise.
    * - ``GENIE_MODEL``
      - A free model. If empty, ``anthropic/claude-sonnet-5.6``, which is paid
      - ``claude-cli/sonnet`` for local use, or up to three OpenRouter model IDs. See

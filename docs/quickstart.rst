@@ -15,6 +15,8 @@ root run this command.
 
    docker compose up --build --wait docs
 
+To start the app and the manual together, see :doc:`docker`.
+
 Visit `the local documentation <http://127.0.0.1:8860/>`_.
 Run the same command after editing the sources. Docker caches the dependency
 layer. The build checks the example functions, runs the notebook, tests the
