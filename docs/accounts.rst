@@ -60,6 +60,15 @@ Endpoints
    * - ``PUT /api/profile``
      - Yes
      - 200 with the stored result. Replaces the whole profile.
+   * - ``POST /api/chat``
+     - Yes
+     - 200 with an answer from :doc:`Genie <genie>`.
+   * - ``GET /api/chat``
+     - Yes
+     - 200 with the caller's conversation.
+   * - ``DELETE /api/chat``
+     - Yes
+     - 204. Forgets the conversation. The cart and orders stay.
 
 Errors have the shape ``{"detail":"..."}`` and never repeat the submitted
 values. A missing, invalid, revoked or expired bearer returns 401. Invalid input

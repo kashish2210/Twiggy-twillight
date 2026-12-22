@@ -260,3 +260,28 @@ DOC-012 · Check from outside (step 10)
   checked. Both remain open.
 - **Assistance.** Claude Code wrote the check, tests and documentation. Owner
   review remains open.
+
+DOC-013 · Genie's conversation rules (step 11)
+----------------------------------------------
+
+- **Scope.** Added :doc:`Genie <genie>` with :func:`twiggy.genie.take_turn`, an
+  OpenRouter connection in :func:`twiggy.model.openrouter` and the ``/api/chat``
+  requests. Genie uses the public MCP endpoint with the user's own token.
+- **Verification.** On Windows with Python 3.14.6, all 138 tests passed with none
+  skipped. The 23 new tests cover the parts of CHAT-02 to CHAT-07 that the code
+  enforces, with a scripted model that also misbehaves. Nine weakened copies (any
+  message starting with yes accepted, order tool offered, budget question skipped,
+  chat limits forgotten, confirmation ID shown to the model, repeated additions
+  allowed, cancelling without the user's word, old tabs accepted, repeats not
+  recognised) each failed the tests. A real request with an invalid key was refused
+  by OpenRouter with 401, ordered nothing and left no key in the log. The manual
+  passed 242 docstring examples and 264 Sphinx doctests.
+- **Decisions.** The model cannot place orders. Code reads the yes and orders. Above
+  the saved budget, accepting the amount and ordering are separate answers.
+- **Corrections.** The first version gave no reason in the server log when the model
+  failed and counted a lost model call as free. Both were fixed and tested.
+- **Limitations.** No real model has been used, so CHAT-01, the choice of dishes and
+  the wording are unverified. Replies are not streamed. Chat has no limit on messages
+  per user yet, so the OpenRouter key needs a credit limit.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

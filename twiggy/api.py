@@ -1,26 +1,32 @@
-"""Expose accounts, evaluator tokens and the MCP endpoint over HTTP.
+"""Expose accounts, evaluator tokens, the MCP endpoint and Genie over HTTP.
 
 Run ``uvicorn twiggy.api:create_app --factory``. The database path comes from
 ``TWIGGY_DATABASE`` and defaults to ``twiggy.db``. ``TWIGGY_ALLOWED_ORIGINS``
 lists extra browser origins for ``/mcp``, separated by commas.
 ``TWIGGY_STAGE_SECONDS`` sets how long a new order stays in each stage.
+Genie needs ``OPENROUTER_API_KEY``. ``GENIE_MODEL`` changes its model.
 """
+import asyncio
 import os
 import time
+import weakref
 from contextlib import asynccontextmanager, closing
 from typing import Annotated, Literal
 
+import httpx2
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from mcp import Client, MCPError
+from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
-from twiggy import accounts, mcp_server, orders
+from twiggy import accounts, genie, mcp_server, model, orders
 from twiggy.database import open_database
 
 
@@ -78,6 +84,61 @@ class Token(BaseModel):
     token: str
 
 
+class ChatMessage(BaseModel):
+    """Send one message to Genie, in answer to a known reply."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    turn: int = Field(ge=0, description="Finished turns the sender has seen, from the last answer. Start at 0.")
+    text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+
+
+class ToolCall(BaseModel):
+    """Describe one tool call that Genie made or was refused."""
+
+    tool: str
+    arguments: dict
+    ok: bool
+    note: str | None = Field(description="Why it did not work, if it did not.")
+
+
+class ModelUsage(BaseModel):
+    """Count what the model used in one turn. None means it was not reported."""
+
+    model_calls: int
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    cost: float | None = Field(description="US dollars reported by OpenRouter.")
+
+
+class ChatAnswer(BaseModel):
+    """Return Genie's answer to one message."""
+
+    turn: int = Field(description="Send this number with the next message.")
+    reply: str
+    kind: Literal["answer", "approval", "placed", "error"] = Field(
+        description="'approval' means a yes is awaited. Only 'placed' means that something was ordered.")
+    preview: dict | None = Field(description="The cart shown for approval, without its confirmation ID.")
+    order: dict | None
+    calls: list[ToolCall]
+    usage: ModelUsage
+
+
+class ChatLine(BaseModel):
+    """Return one side of a finished turn."""
+
+    role: Literal["user", "assistant"]
+    text: str
+
+
+class ChatHistory(BaseModel):
+    """Return the visible conversation."""
+
+    turn: int
+    lines: list[ChatLine]
+    last: ChatAnswer | None
+
+
 UNAUTHORIZED = "Missing, invalid or expired token"
 
 
@@ -126,7 +187,7 @@ class NoStore:
         await self.app(scope, receive, send_uncached)
 
 
-def create_app(database=None, clock=time.time):
+def create_app(database=None, clock=time.time, ask_model=None):
     """Build the HTTP application.
 
     Parameters
@@ -135,6 +196,9 @@ def create_app(database=None, clock=time.time):
         SQLite file. Defaults to ``TWIGGY_DATABASE`` or ``twiggy.db``.
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
+    ask_model : callable or None, optional
+        Model for :func:`twiggy.genie.take_turn`. Defaults to OpenRouter if
+        ``OPENROUTER_API_KEY`` is set. Without either, chat answers 503.
 
     Returns
     -------
@@ -152,6 +216,8 @@ def create_app(database=None, clock=time.time):
     stage_seconds = float(os.environ.get("TWIGGY_STAGE_SECONDS", orders.STAGE_SECONDS))
     if not 0 < stage_seconds < float("inf"):
         raise ValueError("TWIGGY_STAGE_SECONDS must be a number above zero")
+    if ask_model is None and (key := os.environ.get("OPENROUTER_API_KEY", "").strip()):
+        ask_model = model.openrouter(key, os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL)
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
@@ -251,5 +317,65 @@ def create_app(database=None, clock=time.time):
         """Replace the caller's whole profile and return the stored result."""
         accounts.replace_profile(db, caller[0], accounts.normalize_profile(**body.model_dump()))
         return Profile(**accounts.get_profile(db, caller[0]))
+
+    talking = weakref.WeakValueDictionary()
+
+    def saved_chat(user_id):
+        """Read a conversation with its own connection."""
+        with closing(open_database(database, create=False)) as db:
+            return genie.load_chat(db, user_id)
+
+    def store_chat(user_id, turn, state):
+        """Save a conversation with its own connection."""
+        with closing(open_database(database, create=False)) as db:
+            return genie.save_chat(db, user_id, turn, state)
+
+    @app.post("/api/chat")
+    async def chat(body: ChatMessage, caller: Caller) -> ChatAnswer:
+        """Send one message to Genie. Repeating a message returns the same answer."""
+        user_id, token = caller
+        if ask_model is None:
+            raise HTTPException(503, "Genie has no AI model. Set OPENROUTER_API_KEY and restart")
+        lock = talking.setdefault(user_id, asyncio.Lock())
+        async with lock:
+            turn, state = await run_in_threadpool(saved_chat, user_id)
+            if state["last"] and body.turn == turn - 1 and body.text == state["last"]["text"]:
+                return ChatAnswer(turn=turn, **state["last"]["answer"])
+            if body.turn != turn:
+                raise HTTPException(409, "This chat has moved on. Read it again before you answer")
+            # Genie is an ordinary MCP client. It uses the public endpoint with the user's own token.
+            async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), timeout=30,
+                                          headers={"Authorization": f"Bearer {token}"}) as http:
+                async with Client(streamable_http_client("http://127.0.0.1/mcp", http_client=http)) as client:
+                    async def call(tool, arguments):
+                        """Call one tool and separate refusals from results."""
+                        try:
+                            result = await client.call_tool(tool, arguments)
+                        except MCPError as error:
+                            return False, str(error)
+                        if result.is_error:
+                            return False, result.content[0].text.removeprefix(f"Error executing tool {tool}: ")
+                        return True, result.structured_content
+                    tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
+                             for tool in (await client.list_tools()).tools]
+                    answer = await genie.take_turn(call, tools, ask_model, state, body.text)
+            if not await run_in_threadpool(store_chat, user_id, turn, state):
+                raise HTTPException(409, "This chat has moved on. Read it again before you answer")
+            return ChatAnswer(turn=turn + 1, **answer)
+
+    @app.get("/api/chat")
+    def read_chat(caller: Caller, db: Database) -> ChatHistory:
+        """Return the caller's recent conversation."""
+        turn, state = genie.load_chat(db, caller[0])
+        lines = [ChatLine(role=said["role"], text=said["content"])
+                 for spoken in state["turns"] for said in (spoken[0], spoken[-1])]
+        last = ChatAnswer(turn=turn, **state["last"]["answer"]) if state["last"] else None
+        return ChatHistory(turn=turn, lines=lines, last=last)
+
+    @app.delete("/api/chat", status_code=204)
+    def forget_chat(caller: Caller, db: Database) -> None:
+        """Forget the caller's conversation. The cart and orders stay."""
+        with db:
+            db.execute("DELETE FROM chats WHERE user_id = ?", (caller[0],))
 
     return app

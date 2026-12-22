@@ -21,6 +21,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    orders
    tracking
    outside
+   genie
    tools
    contributing
    history

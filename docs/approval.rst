@@ -57,14 +57,16 @@ What this cannot prove
 
 The server knows that an ID was used, not that a person said yes. An assistant
 that ignores its instructions could use both IDs by itself. The tool description
-tells it to stop and wait for a clear yes.
+tells it to stop and wait for a clear yes. :doc:`Genie <genie>` closes this gap for
+Twiggy's own chat, because its code reads the yes and its model cannot order.
 
 Raising a saved budget is a profile change. It never counts as approval to buy.
 
 Storage
 -------
 
-Only a hash of each ID is stored. The order must be saved in the same transaction
+Only a hash of each ID is stored here. :doc:`Genie <genie>` keeps the one it is waiting
+on with the chat, for at most one more message. The order must be saved in the same transaction
 that spends the ID. If saving fails, the approval is not lost.
 
 Function reference

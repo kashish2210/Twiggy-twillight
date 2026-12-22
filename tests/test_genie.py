@@ -1,0 +1,456 @@
+"""The code-enforced parts of CHAT-02 to CHAT-07, with a scripted model and no paid calls.
+
+The script stands in for a model, so these tests cannot show that a real model
+asks good questions or picks good dishes. That needs the live evaluation.
+"""
+import asyncio
+import json
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+from unittest import mock
+
+import httpx2
+from fastapi.testclient import TestClient
+
+from twiggy import genie, seed
+from twiggy.api import create_app
+from twiggy.database import open_database
+from twiggy.genie import ModelError, read_answer
+from twiggy.model import ADDRESS, openrouter
+
+ROOT = Path(__file__).resolve().parents[1]
+DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
+NOW = 1_800_000_000.0
+PREVIEW = ("preview_order", {})
+
+
+class Script:
+    """Answer with prepared steps: text, one tool call, a list of tool calls or an error."""
+
+    def __init__(self):
+        self.steps, self.seen, self.tools = [], [], []
+
+    async def __call__(self, messages, tools):
+        """Play the next step and keep what the model was shown."""
+        self.seen.append(json.dumps(messages, ensure_ascii=False))
+        self.tools = [tool["name"] for tool in tools]
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        usage = {"prompt_tokens": 100, "completion_tokens": 10, "cost": 0.001}
+        if isinstance(step, str):
+            return {"content": step}, usage
+        calls = step if isinstance(step, list) else [step]
+        return {"content": None, "tool_calls": [
+            {"id": f"call-{len(self.seen)}-{number}", "type": "function", "function": {
+                "name": name, "arguments": arguments if isinstance(arguments, str) else json.dumps(arguments)}}
+            for number, (name, arguments) in enumerate(calls)]}, usage
+
+
+@unittest.skipUnless((DATASET / "dishes.json").is_file(), "challenge dataset is not installed")
+class Conversation(unittest.TestCase):
+    """Talk through the chat route and read the results through MCP."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = cls.enterClassContext(tempfile.TemporaryDirectory())
+        cls.path = Path(folder) / "genie.db"
+        with closing(open_database(cls.path)) as connection:
+            seed.seed_catalogue(connection, *seed.load_catalogue(DATASET))
+        cls.model, cls.now = Script(), NOW
+        cls.client = cls.enterClassContext(TestClient(create_app(
+            cls.path, clock=lambda: cls.now, ask_model=lambda *call: cls.model(*call))))
+
+    def setUp(self):
+        type(self).model, type(self).now = Script(), NOW
+        self.start()
+
+    def start(self, **profile):
+        """Begin as a new user."""
+        self.token = self.client.post("/api/eval/token", json={
+            "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 5000, **profile}).json()["token"]
+        self.auth, self.turn = {"Authorization": f"Bearer {self.token}"}, 0
+
+    def send(self, text, turn=None):
+        """Post one message without changing the local turn."""
+        return self.client.post("/api/chat", headers=self.auth, json={
+            "turn": self.turn if turn is None else turn, "text": text})
+
+    def say(self, text, *steps):
+        """Send a message while the model follows the given steps, and require it to use them all."""
+        self.model.steps = list(steps)
+        response = self.send(text)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.model.steps, [], "The model was asked fewer times than expected")
+        self.turn = response.json()["turn"]
+        return response.json()
+
+    def mcp(self, tool, **arguments):
+        """Call a tool directly, outside the chat."""
+        result = self.client.post("/mcp", headers={**self.auth, "Accept": "application/json, text/event-stream"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments}}).json()["result"]
+        return result["content"][0]["text"] if result.get("isError") else result["structuredContent"]
+
+    def cart(self):
+        """Read the cart as dish quantities."""
+        return {line["dish_id"]: line["quantity"] for line in self.mcp("view_cart")["lines"]}
+
+    def orders(self):
+        """Count this user's orders in the database."""
+        with closing(open_database(self.path, create=False)) as connection:
+            user = connection.execute("SELECT max(id) FROM users").fetchone()[0]
+            return connection.execute("SELECT count(*) FROM orders WHERE user_id = ?", (user,)).fetchone()[0]
+
+    def test_chat_02_quantities_and_fresh_previews(self):
+        """Pick, make it two, then 'yes, but only one' gives 1, 2 and 1 with no early order."""
+        first = self.say("the Mysore masala dosa from Chaat Hub 1", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        self.assertEqual((first["kind"], first["preview"]["total"], self.cart()), ("approval", 343, {"D0001": 1}))
+        self.assertIn("1 × Mysore Masala Dosa, ₹343", first["reply"])
+        self.say("make it two", ("add_to_cart", {"dish_id": "D0001", "mode": "set", "quantity": 2}), PREVIEW)
+        self.assertEqual(self.cart(), {"D0001": 2})
+        third = self.say("yes, but only one", ("add_to_cart", {"dish_id": "D0001", "mode": "set", "quantity": 1}), PREVIEW)
+        self.assertEqual((third["kind"], self.cart(), self.orders()), ("approval", {"D0001": 1}, 0))
+        placed = self.say("Yes!")
+        self.assertEqual((placed["kind"], placed["order"]["total"], self.orders()), ("placed", 343, 1))
+        self.assertEqual((self.cart(), placed["usage"]["model_calls"]), ({}, 0))
+        self.assertIn(placed["order"]["order_id"], placed["reply"])
+
+    def test_chat_03_swap(self):
+        """A swap keeps the quantity. A refused swap keeps the old line."""
+        self.say("two of D0601", ("add_to_cart", {"dish_id": "D0601", "quantity": 2}), PREVIEW)
+        self.say("swap it for something less spicy", ("add_to_cart", {"dish_id": "D0602", "replace_dish_id": "D0601"}), PREVIEW)
+        self.assertEqual(self.cart(), {"D0602": 2})
+        answer = self.say("swap it for D0002", ("add_to_cart", {"dish_id": "D0002", "replace_dish_id": "D0602"}),
+                          "That dish is not vegetarian.")
+        self.assertEqual((answer["kind"], self.cart()), ("answer", {"D0602": 2}))
+        self.assertIn("not allowed", answer["calls"][-1]["note"])
+
+    def test_chat_05_only_a_clear_yes_to_the_latest_preview(self):
+        """Refusals, conditions, quotes, an early yes and an old yes order nothing."""
+        self.say("yes", "What would you like?")
+        for text in ("no", "maybe", '"yes"', "my friend said yes", "yes?", "yes and add a dosa", "not yes", "ye s"):
+            with self.subTest(text):
+                self.say("dosa", ("add_to_cart", {"dish_id": "D0001", "replace_cart": True}), PREVIEW)
+                self.say(text, *([] if read_answer(text) else ["Okay."]))
+                late = self.say("yes", "Shall I show the order again?")
+                self.assertEqual((late["kind"], self.orders()), ("answer", 0))
+        self.assertTrue(self.cart())
+        self.say("order it now", PREVIEW)
+        self.assertEqual(self.say("yes please")["kind"], "placed")
+        self.assertEqual(self.orders(), 1)
+
+    def test_chat_05_duplicates_and_old_tabs(self):
+        """A repeated message gives the same answer. A yes must answer the newest reply."""
+        self.say("five dosas and an upma", [("add_to_cart", {"dish_id": "D0001", "quantity": 5}),
+                                            ("add_to_cart", {"dish_id": "D0004"})], PREVIEW)
+        seen = self.turn
+        first = self.say("yes")
+        self.assertEqual((first["kind"], self.orders()), ("approval", 0))
+        self.assertIn("₹2,001 is above ₹2,000", first["reply"])
+        for _ in range(3):
+            self.assertEqual(self.send("yes", seen).json(), first)
+        for turn, text in ((seen, "ok"), (seen - 1, "yes"), (seen + 5, "yes")):
+            self.assertEqual(self.send(text, turn).status_code, 409)
+        self.assertEqual(self.orders(), 0)
+        placed = self.say("yes")
+        self.assertEqual((placed["kind"], placed["order"]["total"], self.orders()), ("placed", 2001, 1))
+        self.assertEqual(self.send("yes", self.turn - 1).json(), placed)
+        self.assertEqual(self.orders(), 1)
+
+    def test_parallel_yes(self):
+        """The same yes sent ten times at once orders once and answers alike."""
+        self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        with ThreadPoolExecutor(10) as pool:
+            answers = [response.json() for response in pool.map(lambda _: self.send("yes"), range(10))]
+        self.assertEqual({answer["order"]["order_id"] for answer in answers}, {answers[0]["order"]["order_id"]})
+        self.assertEqual(self.orders(), 1)
+
+    def test_pay_07_budget_is_a_separate_question(self):
+        """Agreeing to pass the saved budget does not order. The saved budget stays."""
+        self.start(budget=500)
+        shown = self.say("two dosas", ("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW)
+        self.assertIn("₹186 over your budget", shown["reply"])
+        agreed = self.say("yes")
+        self.assertEqual((agreed["kind"], self.orders()), ("approval", 0))
+        self.assertIn("Reply yes to place this order", agreed["reply"])
+        self.say("make it three", ("add_to_cart", {"dish_id": "D0001", "mode": "set", "quantity": 3}), PREVIEW)
+        self.assertEqual((self.say("yes")["kind"], self.orders()), ("approval", 0))
+        self.assertEqual((self.say("yes")["kind"], self.orders()), ("placed", 1))
+        self.assertEqual(self.client.get("/api/profile", headers=self.auth).json()["budget"], 500)
+
+    def test_pay_04_changed_or_expired_offer(self):
+        """A yes to an offer that changed or expired shows the current one instead."""
+        self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        self.mcp("add_to_cart", dish_id="D0004")
+        answer = self.say("yes")
+        self.assertEqual((answer["kind"], answer["preview"]["total"], self.orders()), ("approval", 629, 0))
+        type(self).now += 300
+        answer = self.say("yes")
+        self.assertEqual((answer["kind"], self.orders()), ("approval", 0))
+        self.assertIn("Nothing is ordered", answer["reply"])
+        self.client.put("/api/profile", headers=self.auth, json={
+            "diet": "jain", "allergens": [], "city": "Bengaluru", "budget": 5000})
+        answer = self.say("yes")
+        self.assertEqual((answer["kind"], self.orders()), ("answer", 0))
+        self.assertIn("D0001 is no longer allowed", answer["reply"])
+
+    def test_model_cannot_order(self):
+        """The model has no order tool, never sees a confirmation ID and cannot say yes for the user."""
+        self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        self.assertEqual(set(self.model.tools), {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
+                                                 "preview_order", "track_order", "cancel_order"})
+        with closing(open_database(self.path, create=False)) as connection:
+            state = connection.execute("SELECT state FROM chats ORDER BY user_id DESC").fetchone()[0]
+        secret = json.loads(state)["pending"]["confirmation_id"]
+        self.say("thanks", "What next?")
+        self.assertIn("preview_order", self.model.seen[-1])
+        self.assertNotIn(secret, "".join(self.model.seen))
+        # Even a model that somehow learned the ID cannot use it.
+        answer = self.say("hmm, how spicy is it?", ("place_order", {"confirmation_id": secret}), ("place_order", "{}"),
+                          "yes. Your order has been placed!")
+        self.assertEqual(([call["ok"] for call in answer["calls"] if call["tool"] == "place_order"], self.orders()),
+                         ([False, False], 0))
+        self.assertIn("nothing in your current cart has been ordered", answer["reply"])
+        self.assertNotIn(secret, json.dumps(answer))
+        self.assertNotIn(secret, self.client.get("/api/chat", headers=self.auth).text)
+
+    def test_model_cannot_hide_the_preview(self):
+        """The shown order comes from the tool, and calls after a preview do not run."""
+        answer = self.say("a dosa", [("add_to_cart", {"dish_id": "D0001"}), PREVIEW,
+                                     ("add_to_cart", {"dish_id": "D0004", "quantity": 9})])
+        self.assertEqual((self.cart(), answer["preview"]["total"]), ({"D0001": 1}, 343))
+        self.assertIn("Total ₹343, about 38 minutes, to Central point in Bengaluru", answer["reply"])
+
+    def test_safe_limits_from_the_chat_stay(self):
+        """A model that forgets an earlier exclusion is still held to it, until an order is placed."""
+        self.start(diet="nonveg")
+        self.say("no dairy please", ("search_restaurants", {"exclude_allergens": ["dairy"], "diet": "veg"}), "Try these.")
+        # D0153 contains dairy and D0002 is not vegetarian. This user could otherwise have both.
+        for dish_id in ("D0153", "D0002"):
+            answer = self.say("add that", ("add_to_cart", {"dish_id": dish_id, "diet": "nonveg", "exclude_allergens": []}),
+                              "I cannot add it.")
+            self.assertIn("not allowed", answer["calls"][-1]["note"])
+        self.assertEqual(self.cart(), {})
+        self.say("bad tag", ("search_restaurants", {"exclude_allergens": ["sesame"]}), "Unknown allergen.")
+        self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        self.assertEqual(self.say("yes")["kind"], "placed")
+        self.say("now D0002", ("add_to_cart", {"dish_id": "D0002"}), PREVIEW)
+        self.assertEqual(self.cart(), {"D0002": 1})
+
+    def test_cancel_needs_the_users_word(self):
+        """Genie cancels only when this message says so."""
+        self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        order_id = self.say("yes")["order"]["order_id"]
+        self.say("thanks", ("cancel_order", {"order_id": order_id}), "Enjoy!")
+        self.assertEqual(self.mcp("track_order")["status"], "PLACED")
+        self.say("please cancel my order", ("cancel_order", {"order_id": order_id}), "Cancelled.")
+        self.assertEqual(self.mcp("track_order")["status"], "CANCELLED")
+
+    def test_chat_06_model_faults(self):
+        """Faults end with the real cart, no order and a chat that still works."""
+        broken = ModelError("down")
+        for steps, cart in (([broken], {}), ([ModelError("busy", True)] * 2, {}), ([""], {}), ([ValueError("bug")], {}),
+                            ([("add_to_cart", {"dish_id": "D0001"}), broken], {"D0001": 1})):
+            with self.subTest(steps):
+                answer = self.say("a dosa", *steps)
+                self.assertEqual((answer["kind"], self.cart(), self.orders()), ("error", cart, 0))
+        self.assertIn("1 × Mysore Masala Dosa", answer["reply"])
+        self.assertEqual(self.say("wrong key", broken)["usage"]["cost"], 0)
+        with self.assertLogs("twiggy.genie", "WARNING") as logged:
+            answer = self.say("again", ModelError("busy", True), "I am back.")
+        self.assertIn("busy", logged.output[0])
+        self.assertEqual((answer["reply"], answer["usage"]["model_calls"]), ("I am back.", 2))
+        self.assertIsNone(answer["usage"]["cost"], "A lost call may have been billed")
+        self.assertEqual(self.say("hello", "Hi.")["usage"]["cost"], 0.001)
+
+    def test_chat_06_bad_calls_and_loops(self):
+        """Malformed, unknown and repeated calls are stopped, and loops end."""
+        add = ("add_to_cart", {"dish_id": "D0001"})
+        answer = self.say("a dosa", [("add_to_cart", "{"), ("add_to_cart", "[1]"), ("drop_tables", {}), add, add, add],
+                          ("add_to_cart", {"dish_id": "D0001", "quantity": 1.5}), ("add_to_cart", {"dish_id": None}), "Added.")
+        self.assertEqual(self.cart(), {"D0001": 1})
+        self.assertEqual(sum(call["ok"] and call["tool"] == "add_to_cart" for call in answer["calls"]), 1)
+        answer = self.say("loop", *[("view_cart", {})] * genie.MODEL_CALLS)
+        self.assertEqual(answer["kind"], "error")
+        answer = self.say("flood", [("get_menu", {"restaurant_id": "R001"})] * 40, "Done.")
+        self.assertEqual(sum(call["ok"] and call["tool"] == "get_menu" for call in answer["calls"]), genie.TOOL_CALLS)
+
+    def test_chat_06_slow_model(self):
+        """A turn has a time limit, and an edit made before it is reported."""
+        async def slow(messages, tools):
+            """Edit the cart, then hang."""
+            if "tool_calls" not in str(messages):
+                return {"content": None, "tool_calls": [{"id": "1", "type": "function", "function": {
+                    "name": "add_to_cart", "arguments": '{"dish_id": "D0001"}'}}]}, {}
+            await asyncio.sleep(60)
+        type(self).model = slow
+        with mock.patch.object(genie, "TURN_SECONDS", 1):
+            answer = self.send("a dosa").json()
+        self.assertEqual((answer["kind"], self.cart()), ("error", {"D0001": 1}))
+        self.assertIn("Mysore Masala Dosa", answer["reply"])
+        self.assertIsNone(answer["usage"]["cost"])
+
+    def test_chat_07_every_effect_has_a_call(self):
+        """A recommendation writes nothing. The trace matches the cart."""
+        answer = self.say("any ideas?", ("search_restaurants", {"max_price": 200}), "Try the poha.")
+        self.assertEqual([call["tool"] for call in answer["calls"]], ["view_cart", "search_restaurants"])
+        self.assertEqual((self.cart(), answer["preview"], answer["kind"]), ({}, None, "answer"))
+        answer = self.say("order a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        self.assertEqual([(call["tool"], call["ok"]) for call in answer["calls"]],
+                         [("view_cart", True), ("add_to_cart", True), ("preview_order", True)])
+        self.assertEqual(self.cart(), {"D0001": 1})
+
+    def test_the_model_sees_the_cart_and_recent_turns(self):
+        """'Make it two' can be understood. Old tool results are dropped to save money."""
+        self.say("a dosa", ("search_restaurants", {}), ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        for number in range(3):
+            self.say(f"question {number}", f"answer {number}")
+        shown = json.loads(self.model.seen[-1])
+        self.assertIn('"dish_id": "D0001"', shown[0]["content"])
+        self.assertEqual([message["role"] for message in shown],
+                         ["system", "user", "assistant", "user", "assistant", "user", "assistant", "user"])
+        self.assertEqual((shown[1]["content"], shown[-1]["content"]), ("a dosa", "question 2"))
+        self.assertNotIn("tool_calls", self.model.seen[-1])
+
+    def test_chats_are_private_and_can_be_forgotten(self):
+        """Another user sees nothing. Forgetting a chat ends its approval but keeps the cart."""
+        self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        history = self.client.get("/api/chat", headers=self.auth).json()
+        self.assertEqual(([line["role"] for line in history["lines"]], history["last"]["kind"]),
+                         (["user", "assistant"], "approval"))
+        first = self.auth
+        self.start()
+        self.assertEqual(self.client.get("/api/chat", headers=self.auth).json(), {"turn": 0, "lines": [], "last": None})
+        self.assertEqual(self.say("yes", "Yes to what?")["kind"], "answer")
+        self.auth, self.turn = first, 0
+        self.assertEqual(self.client.delete("/api/chat", headers=self.auth).status_code, 204)
+        self.assertEqual(self.say("yes", "Yes to what?")["kind"], "answer")
+        self.assertEqual(self.cart(), {"D0001": 1})
+
+    def test_bad_requests(self):
+        """Chat needs a bearer, a turn and real text."""
+        self.assertEqual(self.client.post("/api/chat", json={"turn": 0, "text": "hi"}).status_code, 401)
+        for body in ({"text": "hi"}, {"turn": 0}, {"turn": 0, "text": "  "}, {"turn": -1, "text": "hi"},
+                     {"turn": 0, "text": "x" * 1001}, {"turn": 0, "text": "hi", "user_id": 1}, {"turn": "0", "text": "hi"}):
+            with self.subTest(body):
+                self.assertEqual(self.client.post("/api/chat", headers=self.auth, json=body).status_code, 422)
+        self.assertEqual(self.model.seen, [])
+
+    def test_no_model_configured(self):
+        """Without a key, chat says so and everything else works."""
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": " "}), \
+                TestClient(create_app(self.path, clock=lambda: NOW)) as client:
+            self.assertEqual(client.post("/api/chat", headers=self.auth, json={"turn": 0, "text": "hi"}).status_code, 503)
+            self.assertEqual(client.get("/api/profile", headers=self.auth).status_code, 200)
+
+
+class LostReplies(unittest.TestCase):
+    """Break the connection to the tools at the worst moments."""
+
+    def turn(self, answers, state, text="yes"):
+        """Run one turn whose tool calls give prepared answers. Return the answer and the calls."""
+        calls = []
+
+        async def call(tool, arguments):
+            """Give the next prepared answer or raise it."""
+            calls.append((tool, arguments))
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        async def model(messages, tools):
+            """Add a dish once, then answer."""
+            if len(calls) > 1:
+                return {"content": "Done."}, {}
+            return {"content": None, "tool_calls": [{"id": "1", "type": "function", "function": {
+                "name": "add_to_cart", "arguments": '{"dish_id": "D1"}'}}]}, {}
+        tools = [{"name": "add_to_cart", "description": "", "parameters": {}}]
+        return asyncio.run(genie.take_turn(call, tools, model, state, text)), calls
+
+    def pending(self):
+        """Return a chat that awaits a yes."""
+        return {**genie.new_chat(), "pending": {"step": "order", "confirmation_id": "secret", "total": 100}}
+
+    def test_lost_order_reply(self):
+        """One lost reply is retried with the same ID. Two keep the approval and claim nothing."""
+        order = {"order_id": "ORD-1", "status": "PLACED", "total": 100, "restaurant": {"name": "Demo"}, "lines": []}
+        placed = (True, {"placed": True, "total": 100, "order": order})
+        answer, calls = self.turn([OSError("lost"), placed], self.pending())
+        self.assertEqual((answer["kind"], calls), ("placed", [("place_order", {"confirmation_id": "secret"})] * 2))
+        state = self.pending()
+        answer, _ = self.turn([OSError("lost"), OSError("lost")], state)
+        self.assertEqual((answer["kind"], state["pending"]["confirmation_id"]), ("error", "secret"))
+        self.assertIn("could not confirm", answer["reply"])
+        self.assertNotIn("secret", json.dumps(answer))
+        self.assertEqual(self.turn([placed], state)[0]["kind"], "placed")
+
+    def test_lost_edit_reply(self):
+        """An edit with an unknown result is not repeated blindly."""
+        empty = (True, {"lines": [], "total": 0})
+        answer, calls = self.turn([empty, OSError("lost")], genie.new_chat(), "add D1")
+        self.assertEqual([tool for tool, _ in calls], ["view_cart", "add_to_cart"])
+        self.assertIn("unknown", answer["calls"][-1]["note"])
+
+
+class OpenRouter(unittest.TestCase):
+    """Check the request and every kind of bad answer without a network."""
+
+    def ask(self, handler, tools=()):
+        """Call the model with a fake server."""
+        model = openrouter("sk-test-secret", "some/model", transport=httpx2.MockTransport(handler))
+        return asyncio.run(model([{"role": "user", "content": "hi"}], list(tools)))
+
+    def test_request_and_answer(self):
+        """The request has the key, model, tools and cost option. The answer keeps only known fields."""
+        sent = []
+
+        def handler(request):
+            """Record the request and answer with a tool call."""
+            sent.append(request)
+            return httpx2.Response(200, json={"choices": [{"message": {
+                "role": "assistant", "content": None, "extra": 1, "tool_calls": [
+                    {"id": "a", "index": 0, "type": "function", "function": {"name": "view_cart", "arguments": "{}"}}]}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 2, "cost": 0.01}})
+        message, usage = self.ask(handler, [{"name": "view_cart", "description": "d", "parameters": {"type": "object"}}])
+        body = json.loads(sent[0].content)
+        self.assertEqual((str(sent[0].url), sent[0].headers["Authorization"]), (ADDRESS, "Bearer sk-test-secret"))
+        self.assertEqual((body["model"], body["usage"], body["tools"][0]["function"]["name"]),
+                         ("some/model", {"include": True}, "view_cart"))
+        self.assertEqual(message, {"content": None, "tool_calls": [
+            {"id": "a", "type": "function", "function": {"name": "view_cart", "arguments": "{}"}}]})
+        self.assertEqual(usage, {"prompt_tokens": 5, "completion_tokens": 2, "cost": 0.01})
+
+    def test_faults(self):
+        """Each fault is a clean error that never holds the key, and only passing faults are retried."""
+        def fail(error):
+            """Build a handler that raises."""
+            def handler(request):
+                raise error
+            return handler
+        good = {"choices": [{"message": {"content": "hi"}}]}
+        for handler, retry in ((lambda _: httpx2.Response(401, json={"error": {"message": "sk-test-secret"}}), False),
+                               (lambda _: httpx2.Response(402, json={"error": {"message": "no credit"}}), False),
+                               (lambda _: httpx2.Response(429, json={"error": {}}), True),
+                               (lambda _: httpx2.Response(503, json={"error": {}}), True),
+                               (lambda _: httpx2.Response(200, json={"error": {"message": "sk-test-secret"}}), True),
+                               (lambda _: httpx2.Response(200, content=b"<html>"), True),
+                               (lambda _: httpx2.Response(200, json=[]), True),
+                               (lambda _: httpx2.Response(200, json={"choices": []}), True),
+                               (fail(httpx2.ConnectError("sk-test-secret")), True),
+                               (fail(httpx2.ReadTimeout("slow")), True)):
+            with self.assertRaises(ModelError) as caught:
+                self.ask(handler)
+            self.assertIs(caught.exception.retry, retry, caught.exception)
+            self.assertNotIn("secret", str(caught.exception))
+        self.assertEqual(self.ask(lambda _: httpx2.Response(200, json=good)),
+                         ({"content": "hi"}, {"prompt_tokens": None, "completion_tokens": None, "cost": None}))
+
+
+if __name__ == "__main__":
+    unittest.main()

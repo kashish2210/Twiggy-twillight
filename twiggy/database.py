@@ -82,6 +82,11 @@ CREATE TABLE IF NOT EXISTS orders (
     cancelled_at REAL,
     facts TEXT NOT NULL CHECK (json_type(facts) = 'object')
 ) STRICT;
+CREATE TABLE IF NOT EXISTS chats (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    turn INTEGER NOT NULL CHECK (turn > 0),
+    state TEXT NOT NULL CHECK (json_type(state) = 'object')
+) STRICT;
 CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY NOT NULL,
     count INTEGER NOT NULL,

@@ -586,24 +586,18 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "mcp" },
     { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx2" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.168.4" },
+    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "mcp", specifier = ">=2.4.0" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]
-
-[package.metadata.requires-dev]
-dev = [{ name = "httpx2", specifier = ">=2.18.1" }]
 
 [[package]]
 name = "typing-extensions"
