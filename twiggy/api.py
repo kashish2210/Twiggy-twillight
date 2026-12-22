@@ -3,6 +3,7 @@
 Run ``uvicorn twiggy.api:create_app --factory``. The database path comes from
 ``TWIGGY_DATABASE`` and defaults to ``twiggy.db``. ``TWIGGY_ALLOWED_ORIGINS``
 lists extra browser origins for ``/mcp``, separated by commas.
+``TWIGGY_STAGE_SECONDS`` sets how long a new order stays in each stage.
 """
 import os
 import time
@@ -19,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
-from twiggy import accounts, mcp_server
+from twiggy import accounts, mcp_server, orders
 from twiggy.database import open_database
 
 
@@ -139,11 +140,19 @@ def create_app(database=None, clock=time.time):
     -------
     fastapi.FastAPI
         Application whose protected routes derive the user only from the bearer.
+
+    Raises
+    ------
+    ValueError
+        If ``TWIGGY_STAGE_SECONDS`` is not a number above zero.
     """
     database = database or os.environ.get("TWIGGY_DATABASE", "twiggy.db")
     bearer = HTTPBearer(auto_error=False)
     origins = os.environ.get("TWIGGY_ALLOWED_ORIGINS", "").split(",")
-    server = mcp_server.build_server(database, clock)
+    stage_seconds = float(os.environ.get("TWIGGY_STAGE_SECONDS", orders.STAGE_SECONDS))
+    if not 0 < stage_seconds < float("inf"):
+        raise ValueError("TWIGGY_STAGE_SECONDS must be a number above zero")
+    server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
     @asynccontextmanager

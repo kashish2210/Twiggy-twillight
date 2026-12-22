@@ -94,7 +94,7 @@ class RemoteClient(unittest.TestCase):
                 self.assertTrue(info.icons[0].src.startswith("data:image/svg+xml;base64,"))
                 self.assertEqual(set(tools), {
                     "search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order",
-                    "place_order"})
+                    "place_order", "track_order", "cancel_order"})
                 menu = tools["get_menu"]
                 self.assertEqual(menu.input_schema["required"], ["restaurant_id"])
                 self.assertEqual(set(menu.output_schema["required"]), {"restaurant", "dishes"})
@@ -105,7 +105,9 @@ class RemoteClient(unittest.TestCase):
                 self.assertEqual(tools["place_order"].input_schema["required"], ["confirmation_id"])
                 self.assertEqual({name for name, tool in tools.items()
                                   if not tool.annotations.read_only_hint}, {
-                                      "add_to_cart", "preview_order", "place_order"})
+                                      "add_to_cart", "preview_order", "place_order", "cancel_order"})
+                self.assertNotIn("required", tools["track_order"].input_schema)
+                self.assertEqual(tools["cancel_order"].input_schema["required"], ["order_id"])
                 self.assertFalse(result.is_error)
                 self.assertEqual(result.structured_content["dishes"][0]["allergens"], ["peanut"])
                 self.assertEqual(json.loads(result.content[0].text), result.structured_content)

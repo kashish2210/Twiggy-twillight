@@ -189,11 +189,13 @@ class Order(BaseModel):
 
     order_id: str
     status: Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]
+    status_since: str = Field(description="UTC time when this status began.")
+    can_cancel: bool = Field(description="True only for PLACED and ACCEPTED.")
     restaurant: OrderRestaurant
     lines: list[OrderLine]
     item_count: int
     total: int = Field(description="Rupees for all lines.")
-    eta_minutes: int = Field(description="Delivery estimate when the order was placed.")
+    eta_minutes: int = Field(description="Estimate when placed. The simulator moves faster.")
     deliver_to: str
     placed_at: str = Field(description="UTC time in ISO 8601 format.")
 
@@ -215,7 +217,7 @@ def acting_user(context):
     return context.request_context.request.state.user_id
 
 
-def build_server(database, clock=time.time):
+def build_server(database, clock=time.time, stage_seconds=orders.STAGE_SECONDS):
     """Create the MCP server and register its tools.
 
     Parameters
@@ -224,6 +226,8 @@ def build_server(database, clock=time.time):
         SQLite file already set up by :func:`twiggy.database.open_database`.
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
+    stage_seconds : float, optional
+        How long the simulator keeps each new order in one stage.
 
     Returns
     -------
@@ -379,8 +383,39 @@ def build_server(database, clock=time.time):
         try:
             with closing(open_database(database, create=False)) as connection:
                 return Placement.model_validate(orders.place_order(
-                    connection, acting_user(context), confirmation_id, now=clock()))
+                    connection, acting_user(context), confirmation_id, now=clock(),
+                    stage_seconds=stage_seconds))
         except approval.ApprovalError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(title="Track order", annotations=read_only)
+    def track_order(
+            context: Context,
+            order_id: Annotated[str | None, Field(
+                max_length=20, description="For example ORD-0123456789. Leave out for the newest order.")] = None,
+            ) -> Order:
+        """Show the current status of one of the user's own orders."""
+        try:
+            with closing(open_database(database, create=False)) as connection:
+                return Order.model_validate(orders.track_order(
+                    connection, acting_user(context), order_id, now=clock()))
+        except orders.OrderError as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(title="Cancel order", annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+    def cancel_order(
+            order_id: Annotated[str, Field(max_length=20, description="For example ORD-0123456789.")],
+            context: Context) -> Order:
+        """Cancel one of the user's own orders. Call only when the user asks to cancel it.
+
+        Works while the status is PLACED or ACCEPTED. A cancelled order stays cancelled.
+        """
+        try:
+            with closing(open_database(database, create=False)) as connection:
+                return Order.model_validate(orders.cancel_order(
+                    connection, acting_user(context), order_id, now=clock()))
+        except orders.OrderError as error:
             raise ToolError(str(error)) from None
 
     return server

@@ -213,3 +213,26 @@ DOC-010 · Place an order (step 08)
   not built. A lost reply to the first approval above ₹2,000 needs a new preview.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-011 · Track and cancel (step 09)
+------------------------------------
+
+- **Scope.** Added :doc:`tracking and cancelling <tracking>` with
+  :func:`twiggy.orders.track_order`, :func:`twiggy.orders.cancel_order` and their
+  MCP tools. All eight tools from the brief now work. The documentation build
+  accepts more than one reference page for a module.
+- **Verification.** On Windows with Python 3.14.6, all 112 tests passed with none
+  skipped. The 11 new tests cover LIFE-01, LIFE-02, MCP-08, MCP-09 and the order
+  part of AUTH-01 to AUTH-03. Eight weakened copies (cancelling while preparing,
+  no owner check, cancelled orders moving again, repeated cancels changing the
+  time, no write lock, speed not saved, another user's newest order, no cutoff)
+  each failed the tests. MCP Inspector 2.20.0 followed an order to ``DELIVERED``
+  and cancelled another. It polled too slowly to see every four-second stage, so
+  the exact stages rest on the automated tests. The manual passed 217 docstring
+  examples and 239 Sphinx doctests.
+- **Decisions.** The owner agreed to 30-second stages and to cancelling only at
+  ``PLACED`` or ``ACCEPTED``. Repeating a cancellation returns the same order.
+- **Limitations.** The orders table changed, so a database created during step 08
+  must be recreated. The simulator ignores ``eta_minutes``.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

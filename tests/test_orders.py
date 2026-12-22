@@ -180,7 +180,8 @@ class Rules(unittest.TestCase):
         newer = self.confirmation("D2")
         cart = view_cart(self.connection, self.user)
         again = self.place(confirmation_id, now=NOW + 10 ** 6)
-        self.assertEqual((again["order"], self.count()), (order, 1))
+        moved = {"status": "DELIVERED", "status_since": again["order"]["status_since"], "can_cancel": False}
+        self.assertEqual((again["order"], self.count()), ({**order, **moved}, 1))
         self.assertIn("Nothing new was ordered", again["message"])
         self.assertEqual(view_cart(self.connection, self.user), cart)
         self.assertNotEqual(self.place(newer)["order"]["order_id"], order["order_id"])

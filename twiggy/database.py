@@ -77,9 +77,9 @@ CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY NOT NULL,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     id_hash TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL CHECK (status IN (
-        'PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')),
     placed_at REAL NOT NULL,
+    stage_seconds REAL NOT NULL CHECK (stage_seconds > 0),
+    cancelled_at REAL,
     facts TEXT NOT NULL CHECK (json_type(facts) = 'object')
 ) STRICT;
 CREATE TABLE IF NOT EXISTS login_attempts (

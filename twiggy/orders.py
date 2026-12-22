@@ -1,7 +1,9 @@
-"""Create one simulated order from one approved offer.
+"""Place, track and cancel simulated orders.
 
 The approval check, the saved order and the emptied cart share one transaction,
-so either all of them happen or none do.
+so either all of them happen or none do. Progress is worked out from the time an
+order was placed. No background job runs, so a restart cannot skip, repeat or
+lose a stage.
 """
 import json
 import secrets
@@ -11,13 +13,41 @@ from datetime import datetime, timezone
 from twiggy.approval import _id_hash, use_confirmation
 
 
-def _public(row):
-    """Build the public view of a stored order from its saved facts."""
-    return {"order_id": row["id"], "status": row["status"], **json.loads(row["facts"]),
-            "placed_at": datetime.fromtimestamp(row["placed_at"], timezone.utc).isoformat(timespec="seconds")}
+STAGES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
+CANCELLABLE = ("PLACED", "ACCEPTED")
+STAGE_SECONDS = 30
 
 
-def place_order(connection, user_id, confirmation_id, *, now=None):
+class OrderError(ValueError):
+    """Refuse to track or cancel. The message is safe to show and nothing was changed."""
+
+
+def _utc(seconds):
+    """Format Unix time as UTC text."""
+    return datetime.fromtimestamp(seconds, timezone.utc).isoformat(timespec="seconds")
+
+
+def _public(row, now):
+    """Build the public view of a stored order at one moment."""
+    if row["cancelled_at"] is not None:
+        status, since = "CANCELLED", row["cancelled_at"]
+    else:
+        stage = min(int(max(0, now - row["placed_at"]) // row["stage_seconds"]), len(STAGES) - 1)
+        status, since = STAGES[stage], row["placed_at"] + stage * row["stage_seconds"]
+    return {"order_id": row["id"], "status": status, "status_since": _utc(since),
+            "can_cancel": status in CANCELLABLE, **json.loads(row["facts"]), "placed_at": _utc(row["placed_at"])}
+
+
+def _find(connection, user_id, order_id):
+    """Read one of the user's own orders. Another user's order looks unknown."""
+    row = connection.execute("SELECT * FROM orders WHERE user_id = ? AND id = ?",
+                             (user_id, order_id.strip().upper())).fetchone()
+    if row is None:
+        raise OrderError("You have no order with this ID")
+    return row
+
+
+def place_order(connection, user_id, confirmation_id, *, now=None, stage_seconds=STAGE_SECONDS):
     """Place the approved order, or ask for the second approval.
 
     Parameters
@@ -31,6 +61,9 @@ def place_order(connection, user_id, confirmation_id, *, now=None):
         from this function.
     now : float or None, optional
         Unix time in seconds. Defaults to the current time.
+    stage_seconds : float, optional
+        How long the simulator keeps this order in each stage. It is saved with
+        the order, so a later change affects only new orders.
 
     Returns
     -------
@@ -48,8 +81,8 @@ def place_order(connection, user_id, confirmation_id, *, now=None):
 
     Notes
     -----
-    Repeating the ID that placed an order returns that same order, at any later
-    time. Placing empties the cart and clears its request limits. An order keeps
+    Repeating the ID that placed an order returns that same order with its
+    current status, at any later time. Placing empties the cart and clears its request limits. An order keeps
     the names, prices and address it was approved with.
 
     Examples
@@ -99,12 +132,141 @@ def place_order(connection, user_id, confirmation_id, *, now=None):
                          "dish_id", "name", "unit_price", "quantity", "line_total")} for line in offer["lines"]],
                      **{field: offer[field] for field in ("item_count", "total", "eta_minutes", "deliver_to")}}
             connection.execute(
-                "INSERT INTO orders (id, user_id, id_hash, status, placed_at, facts) "
-                "VALUES (?, ?, ?, 'PLACED', ?, ?)",
-                (f"ORD-{secrets.token_hex(5).upper()}", user_id, id_hash, now, json.dumps(facts)))
+                "INSERT INTO orders (id, user_id, id_hash, placed_at, stage_seconds, facts) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (f"ORD-{secrets.token_hex(5).upper()}", user_id, id_hash, now, stage_seconds, json.dumps(facts)))
             connection.execute("DELETE FROM carts WHERE user_id = ?", (user_id,))
             saved = connection.execute(find, (user_id, id_hash)).fetchone()
             message = "The order is placed"
-        order = _public(saved)
+        order = _public(saved, now)
         return {"placed": True, "total": order["total"], "message": message, "order": order,
                 "confirmation_id": None, "expires_in_seconds": None}
+
+
+def track_order(connection, user_id, order_id=None, *, now=None):
+    """Show the current status of one of the user's orders.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    user_id : int
+        User ID from :func:`twiggy.accounts.authenticate`, never from input.
+    order_id : str or None, optional
+        Order to show, ignoring letter case. Defaults to the newest order.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    dict
+        The approved order with ``status``, ``status_since`` and ``can_cancel``.
+        Nothing is changed.
+
+    Raises
+    ------
+    OrderError
+        If the user has no such order. Another user's order gives the same
+        message.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, normalize_profile
+    >>> from twiggy.approval import preview_order
+    >>> from twiggy.cart import edit_cart
+    >>> from twiggy.database import open_database
+    >>> from twiggy.orders import track_order, place_order
+    >>> from twiggy.seed import seed_catalogue
+    >>> venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
+    ...          "description": "", "lat": 18.5, "lng": 73.8, "rating": 4.0,
+    ...          "open_hours": "10:00-23:00", "is_open": True, "price_band": 1}
+    >>> dish = {"id": "D1", "restaurant_id": "R1", "name": "Poha", "veg_type": "veg",
+    ...         "jain_friendly": False, "spice_level": 0, "allergens": ["peanut"],
+    ...         "price": 90, "prep_minutes": 10, "rating": 4.2}
+    >>> connection = open_database(":memory:")
+    >>> _ = seed_catalogue(connection, [venue], [dish])
+    >>> user = create_user(connection, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> _ = edit_cart(connection, user, "D1")
+    >>> approved = preview_order(connection, user, now=0)["confirmation_id"]
+    >>> order_id = place_order(connection, user, approved, now=0)["order"]["order_id"]
+    >>> [track_order(connection, user, order_id, now=now)["status"] for now in (0, 30, 60, 90, 120)]
+    ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
+    >>> track_order(connection, user, "ORD-UNKNOWN")
+    Traceback (most recent call last):
+        ...
+    twiggy.orders.OrderError: You have no order with this ID
+    >>> connection.close()
+    """
+    now = time.time() if now is None else now
+    if order_id is not None:
+        return _public(_find(connection, user_id, order_id), now)
+    row = connection.execute("SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC, rowid DESC LIMIT 1",
+                             (user_id,)).fetchone()
+    if row is None:
+        raise OrderError("You have no orders yet")
+    return _public(row, now)
+
+
+def cancel_order(connection, user_id, order_id, *, now=None):
+    """Cancel one of the user's orders before preparation starts.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database with no transaction in progress.
+    user_id : int
+        User ID from :func:`twiggy.accounts.authenticate`, never from input.
+    order_id : str
+        Order to cancel, ignoring letter case.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    dict
+        The order with the status ``CANCELLED``, which is final. Cancelling
+        again returns the same result.
+
+    Raises
+    ------
+    OrderError
+        If the user has no such order, or it is past ``ACCEPTED``.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, normalize_profile
+    >>> from twiggy.approval import preview_order
+    >>> from twiggy.cart import edit_cart
+    >>> from twiggy.database import open_database
+    >>> from twiggy.orders import cancel_order, place_order
+    >>> from twiggy.seed import seed_catalogue
+    >>> venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
+    ...          "description": "", "lat": 18.5, "lng": 73.8, "rating": 4.0,
+    ...          "open_hours": "10:00-23:00", "is_open": True, "price_band": 1}
+    >>> dish = {"id": "D1", "restaurant_id": "R1", "name": "Poha", "veg_type": "veg",
+    ...         "jain_friendly": False, "spice_level": 0, "allergens": ["peanut"],
+    ...         "price": 90, "prep_minutes": 10, "rating": 4.2}
+    >>> connection = open_database(":memory:")
+    >>> _ = seed_catalogue(connection, [venue], [dish])
+    >>> user = create_user(connection, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> _ = edit_cart(connection, user, "D1")
+    >>> approved = preview_order(connection, user, now=0)["confirmation_id"]
+    >>> order_id = place_order(connection, user, approved, now=0)["order"]["order_id"]
+    >>> cancel_order(connection, user, order_id, now=60)
+    Traceback (most recent call last):
+        ...
+    twiggy.orders.OrderError: It is too late to cancel. The order is PREPARING
+    >>> cancel_order(connection, user, order_id, now=59)["status"]
+    'CANCELLED'
+    >>> connection.close()
+    """
+    now = time.time() if now is None else now
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        order = _public(_find(connection, user_id, order_id), now)
+        if order["status"] == "CANCELLED":
+            return order
+        if not order["can_cancel"]:
+            raise OrderError(f"It is too late to cancel. The order is {order['status']}")
+        connection.execute("UPDATE orders SET cancelled_at = ? WHERE id = ?", (now, order["order_id"]))
+        return _public(_find(connection, user_id, order_id), now)

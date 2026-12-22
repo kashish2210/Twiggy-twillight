@@ -14,16 +14,17 @@ sys.path.insert(0, str(ROOT.parent))
 import catalogue
 from twiggy import accounts, approval, cart, catalogue as store, database, eligibility, orders, search, seed
 
-# Each documented module and the page holding its reference.
+# Each documented module and the pages holding its reference.
 REFERENCES = ((catalogue, "api.rst"), (seed, "seed.rst"),
               (accounts, "accounts.rst"), (database, "accounts.rst"),
               (store, "mcp.rst"), (eligibility, "eligibility.rst"),
-              (search, "discovery.rst"), (cart, "cart.rst"), (approval, "approval.rst"), (orders, "orders.rst"))
+              (search, "discovery.rst"), (cart, "cart.rst"), (approval, "approval.rst"),
+              (orders, "orders.rst", "tracking.rst"))
 
 
-def verify_module(module, page):
+def verify_module(module, *pages):
     """Require a reference entry and a passing example for each public function."""
-    entries = (ROOT / page).read_text(encoding="utf-8").splitlines()
+    entries = [line for page in pages for line in (ROOT / page).read_text(encoding="utf-8").splitlines()]
     for name, func in inspect.getmembers(module, inspect.isfunction):
         if name.startswith("_") or func.__module__ != module.__name__:
             continue
@@ -45,7 +46,7 @@ def verify_page_names():
 
 def verify_examples(rows):
     """Check example coverage, catalogue relationships and the public notebook."""
-    attempted = sum(verify_module(module, page) for module, page in REFERENCES)
+    attempted = sum(verify_module(*reference) for reference in REFERENCES)
     if len(rows) != 144 or len({r["id"] for r in rows}) != 144:
         raise ValueError("Expected 144 distinct examples")
     for row in rows:

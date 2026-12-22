@@ -3,17 +3,15 @@ Ordering contract
 
 .. note::
 
-   The evaluator token request works today. See :doc:`accounts`. The ``/mcp``
-   endpoint, ``search_restaurants``, ``get_menu``, ``add_to_cart``, ``view_cart``,
-   ``preview_order`` and ``place_order`` also work. See :doc:`mcp`. The other tools are
-   planned interfaces from the challenge brief. Their argument schemas, errors and response examples await implementation.
+   The evaluator token request and all eight tools work today. See
+   :doc:`accounts` and :doc:`mcp`. Orders are simulated.
    The documentation server serves static pages only.
 
 Evaluator identity
 ------------------
 
 ``POST /api/eval/token`` creates an independent user for every valid request.
-Two identical profiles must also have separate carts and orders once those exist.
+Two identical profiles also have separate carts and orders.
 
 .. code-block:: json
 
@@ -33,7 +31,7 @@ MCP tools
 
    * - Exact name
      - Expected behavior
-     - Planned test
+     - Test
    * - ``search_restaurants``
      - Match city and requested filters on eligible choices.
        :doc:`Available now <discovery>`.
@@ -59,9 +57,11 @@ MCP tools
      - MCP-07
    * - ``track_order``
      - Return the owner's current simulated order state.
+       :doc:`Available now <tracking>`.
      - MCP-08
    * - ``cancel_order``
      - Cancel an eligible order belonging to the caller.
+       :doc:`Available now <tracking>`.
      - MCP-09
 
 A valid preview identifies an offer. Genie must also show it and wait for
