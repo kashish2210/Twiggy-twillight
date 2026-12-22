@@ -4,7 +4,7 @@ Ordering contract
 .. note::
 
    The evaluator token request works today. See :doc:`accounts`. The ``/mcp``
-   endpoint and ``get_menu`` also work. See :doc:`mcp`. The other tools are
+   endpoint, ``search_restaurants`` and ``get_menu`` also work. See :doc:`mcp`. The other tools are
    planned interfaces from the challenge brief. Their argument schemas, errors and response examples await implementation.
    The documentation server serves static pages only.
 
@@ -35,6 +35,7 @@ MCP tools
      - Planned test
    * - ``search_restaurants``
      - Match city and requested filters on eligible choices.
+       :doc:`Available now <discovery>`.
      - MCP-02
    * - ``get_menu``
      - Return dishes belonging to the chosen restaurant. :doc:`Available now <mcp>`.

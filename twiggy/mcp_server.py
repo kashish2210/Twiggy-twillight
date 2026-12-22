@@ -15,7 +15,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Icon, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from twiggy import accounts, catalogue, eligibility
+from twiggy import accounts, catalogue, eligibility, search
 from twiggy.database import open_database
 
 LOGO = Path(__file__).with_name("static") / "logo.svg"
@@ -40,7 +40,7 @@ class Restaurant(BaseModel):
     price_band: int = Field(description="1 is the cheapest band and 4 the most expensive.")
 
 
-class Dish(BaseModel):
+class DishFacts(BaseModel):
     """Describe one dish."""
 
     id: str
@@ -53,6 +53,11 @@ class Dish(BaseModel):
     price: int = Field(description="Rupees for one serving.")
     prep_minutes: int = Field(description="Preparation only, without travel.")
     rating: float
+
+
+class Dish(DishFacts):
+    """Describe one dish and whether this user may have it."""
+
     allowed: bool = Field(description="False means this user must not be offered or sold the dish.")
     blocked_by: list[str] = Field(
         description="Each conflict, such as 'diet: jain' or 'allergen: peanut'. Empty when allowed.")
@@ -61,11 +66,54 @@ class Dish(BaseModel):
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 
 
+DietLimit = Annotated[Diet | None, Field(
+    description="Extra diet for this request. It adds to the saved diet.")]
+AllergenLimit = Annotated[list[Annotated[str, Field(max_length=40)]], Field(
+    max_length=50, description="Extra allergens to avoid for this request. They add to the saved ones.")]
+NamePart = Annotated[str | None, Field(max_length=100)]
+
+
 class Menu(BaseModel):
     """Return a restaurant with every dish it lists."""
 
     restaurant: Restaurant
     dishes: list[Dish]
+
+
+class FoundDish(DishFacts):
+    """Describe a dish that matched every filter."""
+
+    eta_minutes: int = Field(description="Estimated preparation plus travel for this dish alone.")
+
+
+class FoundRestaurant(Restaurant):
+    """Describe an open restaurant with its matching dishes."""
+
+    travel_minutes: int = Field(description="Estimated travel to the user's delivery point.")
+    dishes: list[FoundDish] = Field(description="Only dishes that match every filter.")
+
+
+class ClosedRestaurant(BaseModel):
+    """Name a restaurant that matched but is closed."""
+
+    id: str
+    name: str
+
+
+class SearchResult(BaseModel):
+    """Return one page of matches and the limits that were applied."""
+
+    restaurants: list[FoundRestaurant]
+    total_restaurants: int = Field(description="Matches across all pages.")
+    total_dishes: int = Field(description="Matching dishes across all pages.")
+    next_page: int | None
+    closed_matches: list[ClosedRestaurant] = Field(
+        description="Would match but are closed, so they cannot take orders.")
+    city: str
+    diets: list[str] = Field(description="Every diet applied, saved and requested.")
+    allergens: list[str] = Field(description="Every allergen excluded, saved and requested.")
+    max_price: int = Field(description="Price limit applied to one serving, in rupees.")
+    price_limit_source: Literal["request", "saved budget"]
 
 
 def acting_user(context):
@@ -92,16 +140,56 @@ def build_server(database):
         icons=[Icon(src=f"data:image/svg+xml;base64,{logo}", mime_type="image/svg+xml", sizes=["any"])],
         log_level="WARNING")
 
-    @server.tool(title="Get menu", annotations=ToolAnnotations(
-        read_only_hint=True, idempotent_hint=True, open_world_hint=False))
+    read_only = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
+
+    @server.tool(title="Search restaurants", annotations=read_only)
+    def search_restaurants(
+            context: Context,
+            cuisine: Annotated[str | None, Field(
+                max_length=40, description="Restaurant cuisine, for example South Indian.")] = None,
+            dish_name: Annotated[NamePart, Field(
+                description="Words in the dish name, for example paneer biryani.")] = None,
+            restaurant_name: Annotated[NamePart, Field(
+                description="Words in the restaurant name.")] = None,
+            max_price: Annotated[int | None, Field(
+                ge=0, description="Highest rupee price for one serving, inclusive. For 'under 300' "
+                "send 299. Omit to use the saved budget.")] = None,
+            min_rating: Annotated[float, Field(
+                ge=0, le=5, description="Lowest restaurant rating, inclusive.")] = 0,
+            min_spice: Annotated[int, Field(
+                ge=0, le=5, description="Lowest spice level. Use 4 for 'spicy'.")] = 0,
+            max_spice: Annotated[int, Field(ge=0, le=5, description="Highest spice level.")] = 5,
+            max_eta_minutes: Annotated[int | None, Field(
+                ge=0, description="Longest preparation plus travel time in minutes, inclusive.")] = None,
+            diet: DietLimit = None, exclude_allergens: AllergenLimit = (),
+            sort_by: Literal["rating", "price", "eta"] = "rating",
+            page: Annotated[int, Field(ge=1, le=1000)] = 1,
+            page_size: Annotated[int, Field(ge=1, le=20, description="Restaurants per page.")] = 5,
+    ) -> SearchResult:
+        """Find open restaurants in the user's city with dishes that match every filter.
+
+        The saved diet and allergens always apply, so each returned dish is
+        allowed for this user. No match returns an empty list. Say which limits
+        applied and never invent a dish or relax a limit without asking.
+        """
+        try:
+            with closing(open_database(database, create=False)) as connection:
+                profile = accounts.get_profile(connection, acting_user(context))
+                limits = eligibility.combine_restrictions(
+                    profile, diet=diet, allergens=exclude_allergens)
+                found = search.search_restaurants(
+                    connection, profile, limits, cuisine=cuisine, dish_name=dish_name,
+                    restaurant_name=restaurant_name, max_price=max_price, min_rating=min_rating,
+                    min_spice=min_spice, max_spice=max_spice, max_eta_minutes=max_eta_minutes,
+                    sort_by=sort_by, page=page, page_size=page_size)
+        except (search.SearchError, accounts.AccountError) as error:
+            raise ToolError(str(error)) from None
+        return SearchResult.model_validate({**found, **limits})
+
+    @server.tool(title="Get menu", annotations=read_only)
     def get_menu(restaurant_id: Annotated[str, Field(
             max_length=20, description="Restaurant ID, for example R001.")],
-            context: Context,
-            diet: Annotated[Diet | None, Field(
-                description="Extra diet for this request. It adds to the saved diet.")] = None,
-            exclude_allergens: Annotated[list[Annotated[str, Field(max_length=40)]], Field(
-                max_length=50, description="Extra allergens to avoid for this request. "
-                "They add to the saved ones.")] = ()) -> Menu:
+            context: Context, diet: DietLimit = None, exclude_allergens: AllergenLimit = ()) -> Menu:
         """List every dish at one restaurant and whether this user may have it.
 
         The user's saved diet and allergens always apply. Offer only dishes with

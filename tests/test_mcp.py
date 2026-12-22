@@ -84,6 +84,7 @@ class RemoteClient(unittest.TestCase):
         """The official client negotiates, lists the typed tool and calls it."""
         async def work(client):
             tools = (await client.list_tools()).tools
+            tools = {tool.name: tool for tool in tools}
             return (client.protocol_version, client.server_info, tools,
                     await client.call_tool("get_menu", {"restaurant_id": "R1"}))
         for mode, expected in (("auto", "2026-07-28"), ("legacy", "2025-11-25")):
@@ -91,10 +92,14 @@ class RemoteClient(unittest.TestCase):
                 version, info, tools, result = self.with_client(work, mode)
                 self.assertEqual(version, expected)
                 self.assertTrue(info.icons[0].src.startswith("data:image/svg+xml;base64,"))
-                self.assertEqual([tool.name for tool in tools], ["get_menu"])
-                self.assertEqual(tools[0].input_schema["required"], ["restaurant_id"])
-                self.assertEqual(set(tools[0].output_schema["required"]), {"restaurant", "dishes"})
-                self.assertTrue(tools[0].annotations.read_only_hint)
+                self.assertEqual(set(tools), {"search_restaurants", "get_menu"})
+                menu = tools["get_menu"]
+                self.assertEqual(menu.input_schema["required"], ["restaurant_id"])
+                self.assertEqual(set(menu.output_schema["required"]), {"restaurant", "dishes"})
+                # Every search filter is optional, so an ordinary judge call cannot miss one.
+                self.assertNotIn("required", tools["search_restaurants"].input_schema)
+                self.assertIn("restaurants", tools["search_restaurants"].output_schema["required"])
+                self.assertTrue(all(tool.annotations.read_only_hint for tool in tools.values()))
                 self.assertFalse(result.is_error)
                 self.assertEqual(result.structured_content["dishes"][0]["allergens"], ["peanut"])
                 self.assertEqual(json.loads(result.content[0].text), result.structured_content)

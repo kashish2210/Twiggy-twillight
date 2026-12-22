@@ -12,12 +12,13 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "examples"))
 sys.path.insert(0, str(ROOT.parent))
 import catalogue
-from twiggy import accounts, catalogue as store, database, eligibility, seed
+from twiggy import accounts, catalogue as store, database, eligibility, search, seed
 
 # Each documented module and the page holding its reference.
 REFERENCES = ((catalogue, "api.rst"), (seed, "seed.rst"),
               (accounts, "accounts.rst"), (database, "accounts.rst"),
-              (store, "mcp.rst"), (eligibility, "eligibility.rst"))
+              (store, "mcp.rst"), (eligibility, "eligibility.rst"),
+              (search, "discovery.rst"))
 
 
 def verify_module(module, page):
@@ -33,6 +34,13 @@ def verify_module(module, page):
     if result.failed or result.attempted == 0:
         raise ValueError(f"Docstring checks failed for {module.__name__}")
     return result.attempted
+
+
+def verify_page_names():
+    """Reject page names that Sphinx overwrites with its own generated pages."""
+    for name in ("search", "genindex", "py-modindex"):
+        if (ROOT / f"{name}.rst").exists():
+            raise ValueError(f"Rename {name}.rst. Sphinx generates a page with this name")
 
 
 def verify_examples(rows):
@@ -71,6 +79,7 @@ def main():
     """Run the checks before serving any generated HTML."""
     os.chdir(ROOT)
     rows = catalogue.sample_menu()
+    verify_page_names()
     verify_examples(rows)
     export_menu(rows)
     for builder in ("doctest", "html"):

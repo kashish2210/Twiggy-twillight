@@ -122,3 +122,27 @@ DOC-006 · Diet and allergen rules (step 04)
   used the result yet.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-007 · Search and delivery time (step 05)
+--------------------------------------------
+
+- **Scope.** Added :doc:`search with delivery times <discovery>` through
+  :func:`twiggy.search.search_restaurants`, :func:`twiggy.search.travel_minutes`
+  and the ``search_restaurants`` MCP tool.
+- **Verification.** On Windows with Python 3.14.6, all 56 tests passed with none
+  skipped. The 14 new tests cover SHOP-01 to SHOP-04, the search part of SHOP-08
+  and MCP-02. The first sample request returned exactly the five dishes and times
+  predicted by the earlier audit. Counts for five request types in six cities
+  also matched it. 300 random filter sets matched a separate calculation. Four
+  weakened copies (no diet check, closed restaurants offered, exclusive deadline,
+  travel rounded to nearest) each failed the tests. The manual passed 121
+  docstring examples and 143 Sphinx doctests.
+- **Corrections.** The first random test found matches in only 60 of 300
+  searches. Its filters were widened so that more than 100 must find something.
+  The page was first named ``search``, which Sphinx silently replaced with its own
+  search page. It was renamed, and the build now rejects reserved names.
+- **Limitations.** The 20 km/h straight-line speed is a project assumption. The
+  challenge specifies none. Hours are not simulated, only the open flag is used.
+  Delivery time for a whole cart arrives with carts.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

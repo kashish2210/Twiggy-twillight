@@ -1,9 +1,9 @@
 MCP server
 ==========
 
-An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. One of the
-eight planned tools, ``get_menu``, works today. The others are listed in the
-:doc:`ordering contract <tools>`.
+An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. Two of the
+eight planned tools work today, ``search_restaurants`` and ``get_menu``. The others
+are listed in the :doc:`ordering contract <tools>`.
 
 Connect a client
 ----------------
@@ -32,6 +32,16 @@ repository and set ``TWIGGY_MCP_TOKEN`` before starting Claude Code with
        }
      }
    }
+
+Tool: search_restaurants
+------------------------
+
+``search_restaurants`` finds open restaurants in the user's city with dishes that
+match every filter. It changes nothing. All arguments are optional: ``cuisine``,
+``dish_name``, ``restaurant_name``, ``max_price``, ``min_rating``, ``min_spice``,
+``max_spice``, ``max_eta_minutes``, ``diet``, ``exclude_allergens``, ``sort_by``,
+``page`` and ``page_size``. :doc:`discovery` explains them, with a worked example and a
+denied one.
 
 Tool: get_menu
 --------------
@@ -84,7 +94,7 @@ Checks
 ------
 
 ``tests/test_mcp.py`` covers MCP-01, MCP-03 and the parts of MCP-10 that apply
-to one tool. It uses the official MCP client against a running server, with
+to read-only tools. It uses the official MCP client against a running server, with
 protocol versions 2026-07-28 and 2025-11-25, and compares all 120 menus with the
 source file.
 
