@@ -344,3 +344,20 @@ DOC-016 · Untrusted merchant text (step 12)
   is unverified.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-017 · First live run, incomplete
+------------------------------------
+
+- **Scope.** Added ``tests/live_check.py``, ten short conversations with the real
+  model and a spending limit, described under :doc:`genie`.
+- **Verification.** The owner approved up to $0.50. OpenRouter answered three calls by
+  ``anthropic/claude-sonnet-5.6`` for a reported $0.027, then refused twelve with 402,
+  because the account had no credit. One conversation finished: "something nice" got
+  one question and changed nothing. Everything else is unverified. Three new tests of
+  the spending limit and the Genie tests passed.
+- **Corrections.** The first version counted refused calls as spending and carried on
+  after a refusal. It now stops at the first one. The server log now says what a 401,
+  402 or 404 from OpenRouter means.
+- **Limitations.** The live check must be repeated with credit on the account.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

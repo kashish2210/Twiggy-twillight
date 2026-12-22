@@ -5,6 +5,9 @@ ADDRESS = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "anthropic/claude-sonnet-5.6"
 CALL_SECONDS = 40
 MAX_TOKENS = 1500
+# What the owner of the key can do about a refusal. This goes to the server log, not to the chat.
+HINTS = {401: ". Check OPENROUTER_API_KEY", 402: ". The OpenRouter account or key has no credit left",
+         404: ". Check GENIE_MODEL"}
 
 
 def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
@@ -55,7 +58,7 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
             raise ModelError(f"OpenRouter sent an unreadable answer ({response.status_code})", retry=True) from None
         if response.status_code != 200 or not isinstance(data, dict) or data.get("error"):
             # Its message is not repeated, because it may quote the request.
-            raise ModelError(f"OpenRouter refused the request ({response.status_code})",
+            raise ModelError(f"OpenRouter refused the request ({response.status_code})" + HINTS.get(response.status_code, ""),
                              retry=response.status_code in (200, 408, 429) or response.status_code >= 500)
         try:
             message = data["choices"][0]["message"]

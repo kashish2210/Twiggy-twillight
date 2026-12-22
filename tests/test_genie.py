@@ -463,6 +463,8 @@ class OpenRouter(unittest.TestCase):
                 self.ask(handler)
             self.assertIs(caught.exception.retry, retry, caught.exception)
             self.assertNotIn("secret", str(caught.exception))
+        with self.assertRaisesRegex(ModelError, r"\(402\)\. The OpenRouter account or key has no credit left"):
+            self.ask(lambda _: httpx2.Response(402, json={}))
         self.assertEqual(self.ask(lambda _: httpx2.Response(200, json=good)),
                          ({"content": "hi"}, {"prompt_tokens": None, "completion_tokens": None, "cost": None}))
 

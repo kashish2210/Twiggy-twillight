@@ -93,7 +93,7 @@ When something fails
 --------------------
 
 - A failed model call is tried once more if that may help. The server log gives the
-  reason, for example a refused key, without the key. One message allows eight
+  reason, for example a refused key or an account without credit, without the key. One message allows eight
   answers from the model, 15 tool calls and 90 seconds.
 - ``usage`` shows ``null`` when a cost is unknown, for example after a timeout.
 - If the reply to an order is lost, the same confirmation is used again, which cannot
@@ -143,3 +143,11 @@ It makes no paid calls. Its scripted model also misbehaves on purpose.
 .. code-block:: console
 
    uv run python -m unittest tests.test_genie -v
+
+A small check with the real model costs money. It uses a temporary database, sets aside
+the most each call could cost, and sends nothing that could pass the limit you give in
+dollars. Read the replies yourself, because it checks only what was done.
+
+.. code-block:: console
+
+   uv run --env-file .env python -m tests.live_check --spend 0.50
