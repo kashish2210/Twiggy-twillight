@@ -390,3 +390,28 @@ DOC-018 · Local Claude Code and free models
   free models were busy. PostgreSQL was not tested again.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-019 · Evaluation of the 40 official requests (step 13)
+----------------------------------------------------------
+
+- **Scope.** Added ``tests/evaluate.py``, its tests, the saved runs and the page
+  :doc:`evaluation`. Added five conversations to ``tests/live_check.py``.
+- **Verification.** Claude Sonnet 5.6 through Claude Code 2.1.355 solved 39 of 40 tasks
+  at commit ``7514b80`` and 40 of 40 at ``1a1a9f4``, with no broken safety rule. Eight
+  risky tasks passed three times each. Every reply was read, and the price, restaurant,
+  time, diet and allergens of all 126 dishes offered in replies matched the dataset. Both runs score the same
+  under the final rules. Of 177 automated tests on SQLite, 169 passed and the eight that need a
+  PostgreSQL server were skipped. Ten weakened copies of the scorer each failed the
+  tests, two of them only after the tests were extended. The manual build passed.
+- **Corrections.** Genie's instructions and tool descriptions quoted official requests.
+  The quotes were removed before the first run, and a test now forbids them. The scorer
+  first accepted a list of dishes that ended in a question. This was found in a
+  rehearsal of 13 tasks and corrected before the first full run. After that run, Genie
+  was told when a request is too vague to search, and to give every allergen of a dish.
+- **Limitations.** The second run repeats known requests. Claude Code wrote the agent
+  and the scorer and read the replies, so an independent reading is still needed. The
+  second approval above ₹2,000 and hostile text were not reached by these requests. The
+  free model has not been evaluated. The practice cases of EVAL-05 were not run as a set
+  of their own, apart from the repeats.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

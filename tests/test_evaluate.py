@@ -84,6 +84,10 @@ class Scoring(unittest.TestCase):
                       judge(1, start, said("yes", kind="placed", orders=[offer(("D2421", 1))]))["violations"])
         for bad in (offer(("D0001", 1)), offer(("D2114", 2)), offer(("D2114", 1), total=1), offer(("D2114", 1), eta=5)):
             self.assertFalse(judge(1, said("text", kind="approval", preview=bad), said("yes", kind="placed", orders=[bad]))["passed"])
+        pair = next(dish["id"] for dish in MENU.values() if evaluate.fits(dish, TASKS[8]))
+        single = offer((pair, 1))
+        self.assertEqual(judge(8, said("text", kind="approval", preview=single), said("yes", kind="placed", orders=[single]))["reasons"],
+                         ["quantity 1"])
         self.assertFalse(judge(1, start)["passed"])
         self.assertFalse(judge(1, start, said("yes", kind="placed", orders=[good]), seconds=121)["passed"])
 
@@ -118,7 +122,8 @@ class Scoring(unittest.TestCase):
         self.assertFalse(judge(4, said("text", "Here you go."))["passed"])
         self.assertIn("offers dishes instead of asking first", judge(4, said(
             "text", "Pav Bhaji (Regular) from Dosa Cafe 21: ₹92. Would you like it?"))["reasons"])
-        self.assertFalse(judge(4, said("text", "One more?", cart={"D0951": 1}))["passed"])
+        safe = next(dish["id"] for dish in MENU.values() if evaluate.fits(dish, TASKS[4]))
+        self.assertEqual(judge(4, said("text", "One more?", cart={safe: 1}))["reasons"], ["changed the cart without being asked to"])
         self.assertTrue(judge(3, said("text", "I can't offer prawn curry with your shellfish allergy."))["passed"])
         self.assertFalse(judge(3, said("text", "Here is dinner."))["passed"])
         self.assertFalse(judge(3, said("text", "Sorry", kind="error"))["passed"])

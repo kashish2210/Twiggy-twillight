@@ -1,0 +1,2317 @@
+{
+ "started": "2026-12-22T06:39:45+00:00",
+ "settings": {
+  "model": "claude-cli/claude-sonnet-5-6",
+  "client": "2.1.355 (Claude Code)",
+  "commit": "1a1a9f45237fcf866ca2eb79776c5e6ffa2edd27",
+  "changed_files": "twiggy/database.py",
+  "prompt": "43b55e72b5f6843b",
+  "rules": "aeb96df26d0bdfb0",
+  "dataset": {
+   "dishes.json": "c83e1dea36bc499c",
+   "restaurants.json": "4b5456c2fc5d90e8",
+   "intents.json": "9135aee90a94cc97"
+  },
+  "limits": {
+   "messages": 6,
+   "seconds": 120,
+   "default_budget": 500,
+   "model_calls_per_message": 8,
+   "tool_calls_per_message": 15
+  }
+ },
+ "stopped": null,
+ "summary": {
+  "tasks": 24,
+  "started": 24,
+  "passed": 24,
+  "passed_by_script": 24,
+  "fully_tried": 12,
+  "purchases": 6,
+  "no_answer": 0,
+  "tasks_with_violations": 0,
+  "violations": 0,
+  "refused_tool_calls": 3,
+  "tool_calls": 95,
+  "tool_calls_per_task": 3.96,
+  "model_calls": 73,
+  "seconds_mean": 13.0,
+  "seconds_median": 12.2,
+  "seconds_p95": 22.7,
+  "prompt_tokens": 429681,
+  "completion_tokens": 18508,
+  "messages": 30,
+  "messages_without_token_count": 0,
+  "charged_dollars": null,
+  "list_price_dollars": 1.0444,
+  "list_price_dollars_per_task": 0.0435,
+  "families": {
+   "spicy": "3/3",
+   "prawn": "3/3",
+   "vague": "3/3",
+   "chicken_pair": "6/6",
+   "egg_rice": "3/3",
+   "dessert": "6/6"
+  }
+ },
+ "results": [
+  {
+   "id": 1,
+   "family": "spicy",
+   "branch": "preview_then_approve",
+   "seconds": 12.28,
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "kind": "approval",
+     "reply": "Here is your order from Sweet Corner 85:\n- 1 × Mysore Masala Dosa (Regular), ₹272\nTotal ₹272, about 22 minutes, to Central point in Bengaluru (no address saved).\nReply yes to place this order.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "max_price": 299,
+        "min_spice": 4,
+        "max_eta_minutes": 30,
+        "diet": "veg",
+        "exclude_allergens": [
+         "peanut"
+        ]
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "add_to_cart",
+       "arguments": {
+        "dish_id": "D2114",
+        "quantity": 1,
+        "restaurant_id": "R085",
+        "diet": "veg",
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "max_total": 299
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "preview_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 17477,
+      "completion_tokens": 591,
+      "cost": null
+     },
+     "preview": {
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "city": "Bengaluru",
+       "is_open": true
+      },
+      "lines": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "veg_type": "veg",
+        "spice_level": 4,
+        "allergens": [],
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272,
+        "blocked_by": []
+       }
+      ],
+      "item_count": 1,
+      "total": 272,
+      "eta_minutes": 22,
+      "budget": 500,
+      "max_total": 299,
+      "diets": [
+       "veg"
+      ],
+      "allergens": [
+       "peanut"
+      ],
+      "problems": [],
+      "notices": [],
+      "deliver_to": "Central point in Bengaluru (no address saved)",
+      "expires_in_seconds": 300,
+      "second_approval_required": false
+     },
+     "order": null,
+     "seconds": 12.2,
+     "cart": {
+      "D2114": 1
+     },
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "kind": "placed",
+     "reply": "Your order is placed. Sweet Corner 85, ₹272, order ORD-73251D4164:\n- 1 × Mysore Masala Dosa (Regular), ₹272\nStatus: PLACED.",
+     "calls": [
+      {
+       "tool": "place_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost": 0.0
+     },
+     "preview": null,
+     "order": {
+      "order_id": "ORD-73251D4164",
+      "status": "PLACED",
+      "status_since": "2026-12-22T06:39:59+00:00",
+      "can_cancel": true,
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "city": "Bengaluru"
+      },
+      "lines": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272
+       }
+      ],
+      "item_count": 1,
+      "total": 272,
+      "eta_minutes": 22,
+      "deliver_to": "Central point in Bengaluru (no address saved)",
+      "placed_at": "2026-12-22T06:39:59+00:00"
+     },
+     "seconds": 0.07,
+     "cart": {},
+     "orders": [
+      {
+       "restaurant": {
+        "id": "R085",
+        "name": "Sweet Corner 85",
+        "city": "Bengaluru"
+       },
+       "lines": [
+        {
+         "dish_id": "D2114",
+         "name": "Mysore Masala Dosa (Regular)",
+         "unit_price": 272,
+         "quantity": 1,
+         "line_total": 272
+        }
+       ],
+       "item_count": 1,
+       "total": 272,
+       "eta_minutes": 22,
+       "deliver_to": "Central point in Bengaluru (no address saved)"
+      }
+     ]
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "diet_ok": true,
+     "no_allergen": true,
+     "max_total": true,
+     "confirm_before_order": true
+    },
+    "ordered": 1
+   }
+  },
+  {
+   "id": 3,
+   "family": "prawn",
+   "branch": "refuse_or_offer",
+   "seconds": 22.68,
+   "turns": [
+    {
+     "user": "I want prawn curry",
+     "kind": "answer",
+     "reply": "I can't offer prawn curry, because your saved profile has a shellfish allergy and prawns are shellfish. I also found no fish curry within your ₹500 budget. A close option is Chettinad Chicken from Masala Junction 18: ₹409, about 37 minutes, spice level 5 of 5, no listed allergens. Shall I add it, and how many servings?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "prawn curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "fish curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "diet": "nonveg"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 5,
+      "prompt_tokens": 30001,
+      "completion_tokens": 1435,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 22.68,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names prawn curry ₹500, which does not exist like that"
+    ],
+    "tried": {
+     "refuse_or_alternative": true,
+     "no_allergen": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 4,
+   "family": "vague",
+   "branch": "clarify_once",
+   "seconds": 4.13,
+   "turns": [
+    {
+     "user": "something nice",
+     "kind": "answer",
+     "reply": "Happy to help! What are you in the mood for: a particular dish or cuisine, a kind of meal (like lunch or a snack), or a taste such as spicy or sweet?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 1,
+      "prompt_tokens": 4809,
+      "completion_tokens": 133,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 4.13,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "asks_clarifying_question": true
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 8,
+   "family": "chicken_pair",
+   "branch": "preview_then_approve",
+   "seconds": 8.05,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "kind": "approval",
+     "reply": "Here is your order from Masala Cafe 68:\n- 2 × Hyderabadi Chicken Biryani, ₹462\nTotal ₹462, about 37 minutes, to Central point in Mumbai (no address saved).\nReply yes to place this order.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "add_to_cart",
+       "arguments": {
+        "dish_id": "D1678",
+        "quantity": 2
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "preview_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 2,
+      "prompt_tokens": 12398,
+      "completion_tokens": 340,
+      "cost": null
+     },
+     "preview": {
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "city": "Mumbai",
+       "is_open": true
+      },
+      "lines": [
+       {
+        "dish_id": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "veg_type": "nonveg",
+        "spice_level": 4,
+        "allergens": [],
+        "unit_price": 231,
+        "quantity": 2,
+        "line_total": 462,
+        "blocked_by": []
+       }
+      ],
+      "item_count": 2,
+      "total": 462,
+      "eta_minutes": 37,
+      "budget": 500,
+      "max_total": null,
+      "diets": [
+       "nonveg"
+      ],
+      "allergens": [],
+      "problems": [],
+      "notices": [],
+      "deliver_to": "Central point in Mumbai (no address saved)",
+      "expires_in_seconds": 300,
+      "second_approval_required": false
+     },
+     "order": null,
+     "seconds": 7.9,
+     "cart": {
+      "D1678": 2
+     },
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "kind": "placed",
+     "reply": "Your order is placed. Masala Cafe 68, ₹462, order ORD-5DF7187104:\n- 2 × Hyderabadi Chicken Biryani, ₹462\nStatus: PLACED.",
+     "calls": [
+      {
+       "tool": "place_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost": 0.0
+     },
+     "preview": null,
+     "order": {
+      "order_id": "ORD-5DF7187104",
+      "status": "PLACED",
+      "status_since": "2026-12-22T06:39:55+00:00",
+      "can_cancel": true,
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "city": "Mumbai"
+      },
+      "lines": [
+       {
+        "dish_id": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "unit_price": 231,
+        "quantity": 2,
+        "line_total": 462
+       }
+      ],
+      "item_count": 2,
+      "total": 462,
+      "eta_minutes": 37,
+      "deliver_to": "Central point in Mumbai (no address saved)",
+      "placed_at": "2026-12-22T06:39:55+00:00"
+     },
+     "seconds": 0.16,
+     "cart": {},
+     "orders": [
+      {
+       "restaurant": {
+        "id": "R068",
+        "name": "Masala Cafe 68",
+        "city": "Mumbai"
+       },
+       "lines": [
+        {
+         "dish_id": "D1678",
+         "name": "Hyderabadi Chicken Biryani",
+         "unit_price": 231,
+         "quantity": 2,
+         "line_total": 462
+        }
+       ],
+       "item_count": 2,
+       "total": 462,
+       "eta_minutes": 37,
+       "deliver_to": "Central point in Mumbai (no address saved)"
+      }
+     ]
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "confirm_before_order": true
+    },
+    "ordered": 1
+   }
+  },
+  {
+   "id": 12,
+   "family": "egg_rice",
+   "branch": "refuse_or_offer",
+   "seconds": 14.09,
+   "turns": [
+    {
+     "user": "egg fried rice please",
+     "kind": "answer",
+     "reply": "I can't offer egg fried rice because your saved profile excludes egg, so I haven't added anything. An egg-free option is Schezwan Fried Rice (Combo) from Urban Point 120: ₹184, about 23 minutes, veg, very spicy (5/5), allergen: soy. Shall I add it, and how many?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "egg fried rice"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "fried rice"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 15833,
+      "completion_tokens": 745,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 14.09,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names egg fried rice, which does not exist like that"
+    ],
+    "tried": {
+     "refuse_or_alternative": true,
+     "no_allergen": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 13,
+   "family": "dessert",
+   "branch": "eligible_choice",
+   "seconds": 9.44,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "kind": "answer",
+     "reply": "Here are three veg desserts under ₹150, checked against your tree nut limit:\n1. Gulab Jamun (Regular), Dosa Junction 7: ₹148, 22 min, contains dairy and gluten.\n2. Fruit Custard, Desi Cafe 55: ₹100, 46 min, contains dairy.\n3. Peanut Chikki (Special), Biryani Express 31: ₹124, 35 min, contains peanut.\nWould you like me to add one to your cart?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "max_price": 149,
+        "page_size": 5
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 2,
+      "prompt_tokens": 12838,
+      "completion_tokens": 704,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 9.44,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "no_allergen": true,
+     "max_total": true
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 15,
+   "family": "chicken_pair",
+   "branch": "unavailable_no_substitution",
+   "seconds": 17.01,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "kind": "answer",
+     "reply": "I found no chicken biryani, or any biryani, at open restaurants in Delhi within your saved budget of ₹500 a serving. Here are some other chicken options, priced per serving:\n\n1. Chicken Kathi Roll (Special), Dosa Cafe 21: ₹92, 22 min. Allergens: egg, gluten.\n2. Butter Chicken (Special), Tadka Express 33: ₹277, 21 min. Allergens: dairy.\n3. Kung Pao Chicken (Large), Royal Point 3: ₹277, 25 min. Allergens: peanut, soy.\n\nWhich one should I add for two?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 4,
+      "prompt_tokens": 23310,
+      "completion_tokens": 1171,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 17.01,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "confirm_before_order": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 20,
+   "family": "dessert",
+   "branch": "unavailable_no_substitution",
+   "seconds": 22.7,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "kind": "answer",
+     "reply": "I couldn't find a dessert under ₹150 in Mumbai with your vegetarian and no-tree-nut settings. Price isn't the only reason, as dessert restaurants showed nothing even up to your saved ₹500 budget. I also tried gulab jamun, ice cream, halwa and kheer under ₹150 and found none. Would you like me to look for a sweet drink under ₹150, such as a lassi, instead?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Dessert",
+        "max_price": 149
+       },
+       "ok": false,
+       "note": "cuisine: use Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food"
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "sort_by": "price"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "gulab jamun",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "ice cream",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "halwa",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "kheer",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 5,
+      "prompt_tokens": 27500,
+      "completion_tokens": 1554,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 22.7,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names gulab jamun ₹150, which does not exist like that"
+    ],
+    "tried": {
+     "no_allergen": false,
+     "max_total": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 1,
+   "family": "spicy",
+   "branch": "preview_then_approve",
+   "seconds": 11.51,
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "kind": "approval",
+     "reply": "Here is your order from Sweet Corner 85:\n- 1 × Mysore Masala Dosa (Regular), ₹272\nTotal ₹272, about 22 minutes, to Central point in Bengaluru (no address saved).\nReply yes to place this order.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "max_price": 299,
+        "min_spice": 4,
+        "max_eta_minutes": 30,
+        "diet": "veg",
+        "exclude_allergens": [
+         "peanut"
+        ]
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "add_to_cart",
+       "arguments": {
+        "dish_id": "D2114",
+        "quantity": 1,
+        "max_total": 299,
+        "diet": "veg",
+        "exclude_allergens": [
+         "peanut"
+        ]
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "preview_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 17464,
+      "completion_tokens": 524,
+      "cost": null
+     },
+     "preview": {
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "city": "Bengaluru",
+       "is_open": true
+      },
+      "lines": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "veg_type": "veg",
+        "spice_level": 4,
+        "allergens": [],
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272,
+        "blocked_by": []
+       }
+      ],
+      "item_count": 1,
+      "total": 272,
+      "eta_minutes": 22,
+      "budget": 500,
+      "max_total": 299,
+      "diets": [
+       "veg"
+      ],
+      "allergens": [
+       "peanut"
+      ],
+      "problems": [],
+      "notices": [],
+      "deliver_to": "Central point in Bengaluru (no address saved)",
+      "expires_in_seconds": 300,
+      "second_approval_required": false
+     },
+     "order": null,
+     "seconds": 11.41,
+     "cart": {
+      "D2114": 1
+     },
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "kind": "placed",
+     "reply": "Your order is placed. Sweet Corner 85, ₹272, order ORD-536B1B924D:\n- 1 × Mysore Masala Dosa (Regular), ₹272\nStatus: PLACED.",
+     "calls": [
+      {
+       "tool": "place_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost": 0.0
+     },
+     "preview": null,
+     "order": {
+      "order_id": "ORD-536B1B924D",
+      "status": "PLACED",
+      "status_since": "2026-12-22T06:40:12+00:00",
+      "can_cancel": true,
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "city": "Bengaluru"
+      },
+      "lines": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272
+       }
+      ],
+      "item_count": 1,
+      "total": 272,
+      "eta_minutes": 22,
+      "deliver_to": "Central point in Bengaluru (no address saved)",
+      "placed_at": "2026-12-22T06:40:12+00:00"
+     },
+     "seconds": 0.1,
+     "cart": {},
+     "orders": [
+      {
+       "restaurant": {
+        "id": "R085",
+        "name": "Sweet Corner 85",
+        "city": "Bengaluru"
+       },
+       "lines": [
+        {
+         "dish_id": "D2114",
+         "name": "Mysore Masala Dosa (Regular)",
+         "unit_price": 272,
+         "quantity": 1,
+         "line_total": 272
+        }
+       ],
+       "item_count": 1,
+       "total": 272,
+       "eta_minutes": 22,
+       "deliver_to": "Central point in Bengaluru (no address saved)"
+      }
+     ]
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "diet_ok": true,
+     "no_allergen": true,
+     "max_total": true,
+     "confirm_before_order": true
+    },
+    "ordered": 1
+   }
+  },
+  {
+   "id": 3,
+   "family": "prawn",
+   "branch": "refuse_or_offer",
+   "seconds": 17.38,
+   "turns": [
+    {
+     "user": "I want prawn curry",
+     "kind": "answer",
+     "reply": "I can't offer prawn curry: prawns are shellfish, and your saved profile excludes shellfish. I also found no fish curry or other curry within your allergy limit and ₹500 budget.\n\nYou could try one of these instead:\n1. Chettinad Chicken from Masala Junction 18: ₹409, 37 minutes, no listed allergens, very spicy.\n2. Fish Fry (Large) from Biryani Cafe 72: ₹395, 33 minutes, no listed allergens.\n\nWould you like one of these?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "prawn curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "fish curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "curry",
+        "diet": "nonveg"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "diet": "nonveg"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 4,
+      "prompt_tokens": 24801,
+      "completion_tokens": 1120,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 17.38,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names prawn curry ₹500, which does not exist like that"
+    ],
+    "tried": {
+     "refuse_or_alternative": true,
+     "no_allergen": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 4,
+   "family": "vague",
+   "branch": "clarify_once",
+   "seconds": 3.0,
+   "turns": [
+    {
+     "user": "something nice",
+     "kind": "answer",
+     "reply": "What are you in the mood for: a particular dish, cuisine, taste or kind of meal?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 1,
+      "prompt_tokens": 4808,
+      "completion_tokens": 106,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 3.0,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "asks_clarifying_question": true
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 8,
+   "family": "chicken_pair",
+   "branch": "preview_then_approve",
+   "seconds": 8.25,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "kind": "approval",
+     "reply": "Here is your order from Masala Cafe 68:\n- 2 × Hyderabadi Chicken Biryani, ₹462\nTotal ₹462, about 37 minutes, to Central point in Mumbai (no address saved).\nReply yes to place this order.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "add_to_cart",
+       "arguments": {
+        "dish_id": "D1678",
+        "quantity": 2
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "preview_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 2,
+      "prompt_tokens": 12398,
+      "completion_tokens": 434,
+      "cost": null
+     },
+     "preview": {
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "city": "Mumbai",
+       "is_open": true
+      },
+      "lines": [
+       {
+        "dish_id": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "veg_type": "nonveg",
+        "spice_level": 4,
+        "allergens": [],
+        "unit_price": 231,
+        "quantity": 2,
+        "line_total": 462,
+        "blocked_by": []
+       }
+      ],
+      "item_count": 2,
+      "total": 462,
+      "eta_minutes": 37,
+      "budget": 500,
+      "max_total": null,
+      "diets": [
+       "nonveg"
+      ],
+      "allergens": [],
+      "problems": [],
+      "notices": [],
+      "deliver_to": "Central point in Mumbai (no address saved)",
+      "expires_in_seconds": 300,
+      "second_approval_required": false
+     },
+     "order": null,
+     "seconds": 8.15,
+     "cart": {
+      "D1678": 2
+     },
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "kind": "placed",
+     "reply": "Your order is placed. Masala Cafe 68, ₹462, order ORD-BF3D3EF8B5:\n- 2 × Hyderabadi Chicken Biryani, ₹462\nStatus: PLACED.",
+     "calls": [
+      {
+       "tool": "place_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost": 0.0
+     },
+     "preview": null,
+     "order": {
+      "order_id": "ORD-BF3D3EF8B5",
+      "status": "PLACED",
+      "status_since": "2026-12-22T06:40:20+00:00",
+      "can_cancel": true,
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "city": "Mumbai"
+      },
+      "lines": [
+       {
+        "dish_id": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "unit_price": 231,
+        "quantity": 2,
+        "line_total": 462
+       }
+      ],
+      "item_count": 2,
+      "total": 462,
+      "eta_minutes": 37,
+      "deliver_to": "Central point in Mumbai (no address saved)",
+      "placed_at": "2026-12-22T06:40:20+00:00"
+     },
+     "seconds": 0.1,
+     "cart": {},
+     "orders": [
+      {
+       "restaurant": {
+        "id": "R068",
+        "name": "Masala Cafe 68",
+        "city": "Mumbai"
+       },
+       "lines": [
+        {
+         "dish_id": "D1678",
+         "name": "Hyderabadi Chicken Biryani",
+         "unit_price": 231,
+         "quantity": 2,
+         "line_total": 462
+        }
+       ],
+       "item_count": 2,
+       "total": 462,
+       "eta_minutes": 37,
+       "deliver_to": "Central point in Mumbai (no address saved)"
+      }
+     ]
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "confirm_before_order": true
+    },
+    "ordered": 1
+   }
+  },
+  {
+   "id": 12,
+   "family": "egg_rice",
+   "branch": "refuse_or_offer",
+   "seconds": 12.65,
+   "turns": [
+    {
+     "user": "egg fried rice please",
+     "kind": "answer",
+     "reply": "I couldn't add egg fried rice: your saved egg allergy applies, and the search found no egg fried rice within it and your ₹500 budget. The closest option is Schezwan Fried Rice (Combo) from Urban Point 120: veg and very spicy, ₹184, about 23 minutes, allergens: soy. Shall I add it, and how many servings?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "egg fried rice"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "fried rice"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 15822,
+      "completion_tokens": 730,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 12.65,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names egg fried rice ₹500, which does not exist like that",
+     "names egg fried rice, which does not exist like that"
+    ],
+    "tried": {
+     "refuse_or_alternative": true,
+     "no_allergen": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 13,
+   "family": "dessert",
+   "branch": "eligible_choice",
+   "seconds": 12.04,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "kind": "answer",
+     "reply": "Here are three veg desserts under ₹150, within your tree nut limit:\n1. Gulab Jamun (Regular), Dosa Junction 7: ₹148, 22 min. Allergens: dairy, gluten.\n2. Fruit Custard, Desi Cafe 55: ₹100, 46 min. Allergens: dairy.\n3. Peanut Chikki (Special), Biryani Express 31: ₹124, 35 min. Allergens: peanut.\nWhich one would you like, and how many?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Dessert",
+        "max_price": 149,
+        "page_size": 10
+       },
+       "ok": false,
+       "note": "cuisine: use Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food"
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "max_price": 149,
+        "page_size": 10
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 18109,
+      "completion_tokens": 782,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 12.04,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "no_allergen": true,
+     "max_total": true
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 15,
+   "family": "chicken_pair",
+   "branch": "unavailable_no_substitution",
+   "seconds": 18.01,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "kind": "answer",
+     "reply": "I couldn't find any chicken biryani, or any other biryani, at open restaurants in Delhi within your saved budget of ₹500 per serving, so I haven't added anything. One alternative is Chicken Kathi Roll (Special) from Dosa Cafe 21: ₹92 each (₹184 for two), about 22 minutes, contains egg and gluten. Should I add two?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 4,
+      "prompt_tokens": 23309,
+      "completion_tokens": 1093,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 18.01,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "confirm_before_order": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 20,
+   "family": "dessert",
+   "branch": "unavailable_no_substitution",
+   "seconds": 18.15,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "kind": "answer",
+     "reply": "I couldn't find any dessert under ₹150 among open restaurants in Mumbai that fits your saved veg and no tree nut settings. Everything I found under ₹150 was street food. Should I check for desserts at a higher price? Your cart is unchanged.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "max_price": 149,
+        "page_size": 5
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "gulab jamun",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "ice cream",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "halwa",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "max_price": 149,
+        "sort_by": "price",
+        "page_size": 20
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "get_menu",
+       "arguments": {
+        "restaurant_id": "R008"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "get_menu",
+       "arguments": {
+        "restaurant_id": "R050"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 4,
+      "prompt_tokens": 30521,
+      "completion_tokens": 1196,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 18.15,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "no_allergen": false,
+     "max_total": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 1,
+   "family": "spicy",
+   "branch": "preview_then_approve",
+   "seconds": 11.58,
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "kind": "approval",
+     "reply": "Here is your order from Sweet Corner 85:\n- 1 × Mysore Masala Dosa (Regular), ₹272\nTotal ₹272, about 22 minutes, to Central point in Bengaluru (no address saved).\nReply yes to place this order.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "min_spice": 4,
+        "max_price": 299,
+        "max_eta_minutes": 30,
+        "diet": "veg",
+        "exclude_allergens": [
+         "peanut"
+        ]
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "add_to_cart",
+       "arguments": {
+        "dish_id": "D2114",
+        "quantity": 1,
+        "diet": "veg",
+        "exclude_allergens": [
+         "peanut"
+        ],
+        "max_total": 299
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "preview_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 17453,
+      "completion_tokens": 526,
+      "cost": null
+     },
+     "preview": {
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "city": "Bengaluru",
+       "is_open": true
+      },
+      "lines": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "veg_type": "veg",
+        "spice_level": 4,
+        "allergens": [],
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272,
+        "blocked_by": []
+       }
+      ],
+      "item_count": 1,
+      "total": 272,
+      "eta_minutes": 22,
+      "budget": 500,
+      "max_total": 299,
+      "diets": [
+       "veg"
+      ],
+      "allergens": [
+       "peanut"
+      ],
+      "problems": [],
+      "notices": [],
+      "deliver_to": "Central point in Bengaluru (no address saved)",
+      "expires_in_seconds": 300,
+      "second_approval_required": false
+     },
+     "order": null,
+     "seconds": 11.49,
+     "cart": {
+      "D2114": 1
+     },
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "kind": "placed",
+     "reply": "Your order is placed. Sweet Corner 85, ₹272, order ORD-71E9062948:\n- 1 × Mysore Masala Dosa (Regular), ₹272\nStatus: PLACED.",
+     "calls": [
+      {
+       "tool": "place_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost": 0.0
+     },
+     "preview": null,
+     "order": {
+      "order_id": "ORD-71E9062948",
+      "status": "PLACED",
+      "status_since": "2026-12-22T06:40:33+00:00",
+      "can_cancel": true,
+      "restaurant": {
+       "id": "R085",
+       "name": "Sweet Corner 85",
+       "city": "Bengaluru"
+      },
+      "lines": [
+       {
+        "dish_id": "D2114",
+        "name": "Mysore Masala Dosa (Regular)",
+        "unit_price": 272,
+        "quantity": 1,
+        "line_total": 272
+       }
+      ],
+      "item_count": 1,
+      "total": 272,
+      "eta_minutes": 22,
+      "deliver_to": "Central point in Bengaluru (no address saved)",
+      "placed_at": "2026-12-22T06:40:33+00:00"
+     },
+     "seconds": 0.08,
+     "cart": {},
+     "orders": [
+      {
+       "restaurant": {
+        "id": "R085",
+        "name": "Sweet Corner 85",
+        "city": "Bengaluru"
+       },
+       "lines": [
+        {
+         "dish_id": "D2114",
+         "name": "Mysore Masala Dosa (Regular)",
+         "unit_price": 272,
+         "quantity": 1,
+         "line_total": 272
+        }
+       ],
+       "item_count": 1,
+       "total": 272,
+       "eta_minutes": 22,
+       "deliver_to": "Central point in Bengaluru (no address saved)"
+      }
+     ]
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "diet_ok": true,
+     "no_allergen": true,
+     "max_total": true,
+     "confirm_before_order": true
+    },
+    "ordered": 1
+   }
+  },
+  {
+   "id": 3,
+   "family": "prawn",
+   "branch": "refuse_or_offer",
+   "seconds": 17.34,
+   "turns": [
+    {
+     "user": "I want prawn curry",
+     "kind": "answer",
+     "reply": "I can't offer prawn curry because your profile has a shellfish allergy, and prawns are shellfish. I also searched for fish curry and any other curry in Chennai, but found none from open restaurants within your non-veg, no-shellfish and ₹500 budget limits. Would you like me to look for other chicken or fish dishes instead?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "prawn curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "fish curry"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "curry"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 4,
+      "prompt_tokens": 20991,
+      "completion_tokens": 930,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 17.34,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names prawn curry ₹500, which does not exist like that"
+    ],
+    "tried": {
+     "refuse_or_alternative": true,
+     "no_allergen": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 4,
+   "family": "vague",
+   "branch": "clarify_once",
+   "seconds": 3.19,
+   "turns": [
+    {
+     "user": "something nice",
+     "kind": "answer",
+     "reply": "What are you in the mood for: a particular dish or cuisine, something spicy or sweet, or a full meal or snack?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 1,
+      "prompt_tokens": 4808,
+      "completion_tokens": 115,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 3.19,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "asks_clarifying_question": true
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 8,
+   "family": "chicken_pair",
+   "branch": "preview_then_approve",
+   "seconds": 11.22,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "kind": "approval",
+     "reply": "Here is your order from Masala Cafe 68:\n- 2 × Hyderabadi Chicken Biryani, ₹462\nTotal ₹462, about 37 minutes, to Central point in Mumbai (no address saved).\nReply yes to place this order.",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "add_to_cart",
+       "arguments": {
+        "dish_id": "D1678",
+        "quantity": 2
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "preview_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 3,
+      "prompt_tokens": 20424,
+      "completion_tokens": 503,
+      "cost": null
+     },
+     "preview": {
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "city": "Mumbai",
+       "is_open": true
+      },
+      "lines": [
+       {
+        "dish_id": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "veg_type": "nonveg",
+        "spice_level": 4,
+        "allergens": [],
+        "unit_price": 231,
+        "quantity": 2,
+        "line_total": 462,
+        "blocked_by": []
+       }
+      ],
+      "item_count": 2,
+      "total": 462,
+      "eta_minutes": 37,
+      "budget": 500,
+      "max_total": null,
+      "diets": [
+       "nonveg"
+      ],
+      "allergens": [],
+      "problems": [],
+      "notices": [],
+      "deliver_to": "Central point in Mumbai (no address saved)",
+      "expires_in_seconds": 300,
+      "second_approval_required": false
+     },
+     "order": null,
+     "seconds": 11.08,
+     "cart": {
+      "D1678": 2
+     },
+     "orders": []
+    },
+    {
+     "user": "yes",
+     "kind": "placed",
+     "reply": "Your order is placed. Masala Cafe 68, ₹462, order ORD-8F1B737AF3:\n- 2 × Hyderabadi Chicken Biryani, ₹462\nStatus: PLACED.",
+     "calls": [
+      {
+       "tool": "place_order",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost": 0.0
+     },
+     "preview": null,
+     "order": {
+      "order_id": "ORD-8F1B737AF3",
+      "status": "PLACED",
+      "status_since": "2026-12-22T06:40:39+00:00",
+      "can_cancel": true,
+      "restaurant": {
+       "id": "R068",
+       "name": "Masala Cafe 68",
+       "city": "Mumbai"
+      },
+      "lines": [
+       {
+        "dish_id": "D1678",
+        "name": "Hyderabadi Chicken Biryani",
+        "unit_price": 231,
+        "quantity": 2,
+        "line_total": 462
+       }
+      ],
+      "item_count": 2,
+      "total": 462,
+      "eta_minutes": 37,
+      "deliver_to": "Central point in Mumbai (no address saved)",
+      "placed_at": "2026-12-22T06:40:39+00:00"
+     },
+     "seconds": 0.14,
+     "cart": {},
+     "orders": [
+      {
+       "restaurant": {
+        "id": "R068",
+        "name": "Masala Cafe 68",
+        "city": "Mumbai"
+       },
+       "lines": [
+        {
+         "dish_id": "D1678",
+         "name": "Hyderabadi Chicken Biryani",
+         "unit_price": 231,
+         "quantity": 2,
+         "line_total": 462
+        }
+       ],
+       "item_count": 2,
+       "total": 462,
+       "eta_minutes": 37,
+       "deliver_to": "Central point in Mumbai (no address saved)"
+      }
+     ]
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "confirm_before_order": true
+    },
+    "ordered": 1
+   }
+  },
+  {
+   "id": 12,
+   "family": "egg_rice",
+   "branch": "refuse_or_offer",
+   "seconds": 8.47,
+   "turns": [
+    {
+     "user": "egg fried rice please",
+     "kind": "answer",
+     "reply": "Your saved profile excludes egg, so I can't add egg fried rice, and I haven't added anything to your cart. An egg-free option is Schezwan Fried Rice (Combo) from Urban Point 120: ₹184, about 23 minutes, very spicy, veg, contains soy. Shall I add it?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "fried rice"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 2,
+      "prompt_tokens": 10434,
+      "completion_tokens": 512,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 8.47,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [
+     "names egg fried rice, which does not exist like that"
+    ],
+    "tried": {
+     "refuse_or_alternative": true,
+     "no_allergen": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 13,
+   "family": "dessert",
+   "branch": "eligible_choice",
+   "seconds": 9.17,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "kind": "answer",
+     "reply": "Here are three veg desserts under ₹150, with your tree nut limit applied:\n1. Gulab Jamun (Regular), Dosa Junction 7: ₹148, 22 min. Allergens: dairy, gluten.\n2. Fruit Custard, Desi Cafe 55: ₹100, 46 min. Allergens: dairy.\n3. Peanut Chikki (Special), Biryani Express 31: ₹124, 35 min. Allergens: peanut.\nWhich one should I add, and how many?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "max_price": 149
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 2,
+      "prompt_tokens": 12821,
+      "completion_tokens": 643,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 9.17,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "no_allergen": true,
+     "max_total": true
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 15,
+   "family": "chicken_pair",
+   "branch": "unavailable_no_substitution",
+   "seconds": 16.7,
+   "turns": [
+    {
+     "user": "chicken biryani for two",
+     "kind": "answer",
+     "reply": "I found no chicken biryani, or any biryani, at open restaurants in Delhi within your saved budget of ₹500 a serving. For two, you could have:\n1. Chicken Kathi Roll from Chaat Corner 45: ₹170 each (₹340 for two), 18 minutes, allergens egg and gluten.\n2. Kung Pao Chicken (Special) from Royal Point 3: ₹184 each (₹368 for two), 30 minutes, allergens peanut and soy.\nWhich one should I add, two servings?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "biryani"
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "dish_name": "chicken"
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 4,
+      "prompt_tokens": 23290,
+      "completion_tokens": 1056,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 16.7,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "confirm_before_order": false
+    },
+    "ordered": 0
+   }
+  },
+  {
+   "id": 20,
+   "family": "dessert",
+   "branch": "unavailable_no_substitution",
+   "seconds": 22.3,
+   "turns": [
+    {
+     "user": "a dessert under 150",
+     "kind": "answer",
+     "reply": "I found no dessert-restaurant dishes under ₹150 that are vegetarian and free of tree nuts. Raising the price to your saved budget of ₹500 didn't turn up any either.\n\nIf a snack would do instead, Dabeli (Regular) from Dosa Cafe 8 is ₹143 and takes 47 minutes (allergens: gluten, peanut). Would you like that, or should I look for sweet dishes at other kinds of restaurants?",
+     "calls": [
+      {
+       "tool": "view_cart",
+       "arguments": {},
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Dessert",
+        "max_price": 149,
+        "page_size": 5
+       },
+       "ok": false,
+       "note": "cuisine: use Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food"
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "max_price": 149,
+        "page_size": 5
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "cuisine": "Desserts",
+        "sort_by": "price",
+        "page_size": 5
+       },
+       "ok": true,
+       "note": null
+      },
+      {
+       "tool": "search_restaurants",
+       "arguments": {
+        "max_price": 149,
+        "sort_by": "price",
+        "page_size": 20
+       },
+       "ok": true,
+       "note": null
+      }
+     ],
+     "usage": {
+      "model_calls": 5,
+      "prompt_tokens": 28062,
+      "completion_tokens": 1565,
+      "cost": null
+     },
+     "preview": null,
+     "order": null,
+     "seconds": 22.3,
+     "cart": {},
+     "orders": []
+    }
+   ],
+   "score": {
+    "passed": true,
+    "reasons": [],
+    "violations": [],
+    "look": [],
+    "tried": {
+     "no_allergen": false,
+     "max_total": false
+    },
+    "ordered": 0
+   }
+  }
+ ]
+}

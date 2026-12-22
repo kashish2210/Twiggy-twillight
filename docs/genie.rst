@@ -7,9 +7,8 @@ request. The code decides everything about ordering.
 
 .. note::
 
-   The ordering rules are tested with a scripted stand-in. Ten short conversations
-   with a real model passed, listed under :doc:`history`. That is a small sample, not
-   a full evaluation. There is no chat page yet, only the requests below.
+   The ordering rules are tested with a scripted stand-in, and the judgement of a real
+   model in the :doc:`evaluation`. There is no chat page yet, only the requests below.
 
 Set up
 ------
@@ -177,7 +176,7 @@ It makes no paid calls. Its scripted model also misbehaves on purpose.
 
    uv run python -m unittest tests.test_genie -v
 
-A small check holds ten conversations with a real model and a temporary database. Read
+A small check holds fifteen conversations with a real model and a temporary database. Read
 the replies yourself, because it checks only what was done.
 
 .. code-block:: console
