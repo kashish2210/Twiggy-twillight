@@ -5,7 +5,7 @@ services:
       additional_contexts:
         twiggy: ./twiggy
     ports:
-      - "127.0.0.1:8846:8000"
+      - "127.0.0.1:${DOCS_PORT:-8860}:8000"
     read_only: true
     cap_drop: [ALL]
     healthcheck:

@@ -15,10 +15,12 @@ root run this command.
 
    docker compose up --build --wait docs
 
-Visit `the local documentation <http://127.0.0.1:8846/>`_.
+Visit `the local documentation <http://127.0.0.1:8860/>`_.
 Run the same command after editing the sources. Docker caches the dependency
 layer. The build checks the example functions, runs the notebook, tests the
 tutorial and rejects Sphinx warnings before serving the site.
+
+If port 8860 is taken, set ``DOCS_PORT`` to a free port before running the command.
 
 To stop just this service, run ``docker compose stop docs``. If the address
 is unavailable, check ``docker compose ps docs`` and ``docker compose logs docs``.
