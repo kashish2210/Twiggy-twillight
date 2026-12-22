@@ -1,6 +1,6 @@
 # Scenario catalogue
 
-DATA-01 to DATA-04 are automated in [test_seed.py](test_seed.py). AUTH-01 to AUTH-04 are automated for users, tokens and profiles in [test_accounts.py](test_accounts.py). MCP-01, MCP-03 and the single-tool parts of MCP-10 are automated in [test_mcp.py](test_mcp.py). Cart and order parts, and all other cases, are planned. Use test-only users and simulated orders. A proposal below is a reproducible assumption pending agreement. The two required paths, tool spellings, profile vocabulary, order progression and safety requirements come from the challenge.
+DATA-01 to DATA-04 are automated in [test_seed.py](test_seed.py). AUTH-01 to AUTH-04 are automated for users, tokens and profiles in [test_accounts.py](test_accounts.py). MCP-01, MCP-03 and the single-tool parts of MCP-10 are automated in [test_mcp.py](test_mcp.py). SAFE-01 and the menu part of SAFE-02 are automated in [test_eligibility.py](test_eligibility.py). Cart and order parts, and all other cases, are planned. Use test-only users and simulated orders. A proposal below is a reproducible assumption pending agreement. The two required paths, tool spellings, profile vocabulary, order progression and safety requirements come from the challenge.
 
 ## DATA · data contract
 

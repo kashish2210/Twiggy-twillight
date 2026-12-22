@@ -36,16 +36,19 @@ repository and set ``TWIGGY_MCP_TOKEN`` before starting Claude Code with
 Tool: get_menu
 --------------
 
-``get_menu`` lists every dish at one restaurant. It changes nothing.
+``get_menu`` lists every dish at one restaurant and says whether this user may
+have it. It changes nothing.
 
 - **Input.** ``restaurant_id``, such as ``R001``. Letter case is ignored.
+  Optional ``diet`` and ``exclude_allergens`` add limits for this call only.
 - **Output.** ``restaurant`` has the ID, name, city, cuisine, rating, hours,
   ``is_open`` and price band. ``dishes`` has each dish's ID, name, diet type, Jain
-  flag, spice level, allergens, price in rupees, preparation minutes and rating.
+  flag, spice level, allergens, price in rupees, preparation minutes and rating,
+  plus ``allowed`` and ``blocked_by``.
 - **Denied example.** ``R999`` returns a tool error that says no restaurant has
-  this ID.
+  this ID. An unknown allergen is also an error, because it could not be applied.
 
-The menu is not filtered by the user's diet or allergens yet. An empty
+The saved profile always applies. See :doc:`eligibility` for the rules. An empty
 ``allergens`` list means that none are listed. It does not promise an
 allergen-free dish.
 

@@ -14,6 +14,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    seed
    accounts
    mcp
+   eligibility
    tools
    contributing
    history

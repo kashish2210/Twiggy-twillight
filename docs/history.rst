@@ -101,3 +101,24 @@ DOC-005 · Logo and first MCP tool (step 03)
   offered.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-006 · Diet and allergen rules (step 04)
+-------------------------------------------
+
+- **Scope.** Added the :doc:`eligibility rules <eligibility>` with
+  :func:`twiggy.eligibility.combine_restrictions` and
+  :func:`twiggy.eligibility.dish_conflicts`. The ``get_menu`` tool now marks each
+  dish with ``allowed`` and ``blocked_by`` for the calling user, and accepts
+  optional extra limits that can only tighten the saved profile.
+- **Verification.** On Windows with Python 3.14.6, all 42 tests passed with none
+  skipped. The seven new tests include all 96,000 SAFE-01 decisions, every
+  possible allergen set, and 12 SAFE-02 controls read through ``/mcp``. Totals
+  per diet equal the earlier dataset audit. Four weakened copies (Jain flag
+  ignored, request diet replacing the saved one, saved allergens dropped, menu
+  using no profile) each failed the tests. The manual passed 105 docstring
+  examples and 124 Sphinx doctests.
+- **Limitations.** Marking a dish does not enforce anything by itself. Refusal in
+  the cart, preview and checkout is untested because none exists. No model has
+  used the result yet.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.
