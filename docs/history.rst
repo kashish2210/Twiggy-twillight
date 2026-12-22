@@ -4,6 +4,23 @@ Documentation log
 This is the single record of documentation changes and AI assistance.
 Append one entry per completed change. Follow :doc:`contributing`.
 
+Web workspace
+-------------
+
+- **Scope.** Built the React workspace in ``web/`` with Ant Design X chat,
+  public tool activity, the read-only MCP cart and the simulated order
+  timeline. The workspace supports resizing, collapse and restore, saved
+  appearance, layout and density, and drawers on narrow screens. See :doc:`web`.
+- **Verification.** The three frontend tests cover fragmented event streams
+  and persisted panel preferences. In a browser, a scripted model drove the
+  real backend through a ₹343 preview, explicit approval, cart read and
+  live order events. Verified divider drag, double-click reset, collapse
+  and reopen, saved appearance, and narrow-screen drawers.
+- **Assistance.** Codex implemented the frontend, wrote the checks and
+  documentation, and generated the welcome illustration. Browser checks
+  used a disposable database. Verify the final public HTTPS proxy during
+  the release rehearsal.
+
 DOC-001 · Test planning
 -----------------------
 
