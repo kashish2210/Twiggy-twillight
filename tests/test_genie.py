@@ -219,6 +219,22 @@ class Conversation(unittest.TestCase):
         self.assertNotIn(secret, json.dumps(answer))
         self.assertNotIn(secret, self.client.get("/api/chat", headers=self.auth).text)
 
+    def test_address_stays_in_the_app(self):
+        """The user sees the delivery address. The model never receives it, now or in later turns."""
+        self.client.put("/api/profile", headers=self.auth, json={
+            "diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 5000, "address": "7 Private Lane"})
+        shown = self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
+        self.assertIn("to 7 Private Lane", shown["reply"])
+        self.assertEqual(shown["preview"]["deliver_to"], "7 Private Lane")
+        self.say("is it spicy?", "A little.")
+        self.say("order it", PREVIEW)
+        self.say("yes")
+        for number in range(4):
+            self.say(f"where is it? {number}", ("track_order", {}), "On its way.")
+        self.assertIn("the saved delivery place", "".join(self.model.seen))
+        self.assertNotIn("Private Lane", "".join(self.model.seen))
+        self.assertIn("7 Private Lane", self.client.get("/api/chat", headers=self.auth).text)
+
     def test_model_cannot_hide_the_preview(self):
         """The shown order comes from the tool, and calls after a preview do not run."""
         answer = self.say("a dosa", [("add_to_cart", {"dish_id": "D0001"}), PREVIEW,

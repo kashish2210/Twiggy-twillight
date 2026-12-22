@@ -66,7 +66,8 @@ def new_chat():
     >>> new_chat()["turns"]
     []
     """
-    return {"turns": [], "pending": None, "budget_ok": 0, "diet": None, "allergens": [], "last": None}
+    return {"turns": [], "pending": None, "budget_ok": 0, "diet": None, "allergens": [], "places": [],
+            "last": None}
 
 
 def read_answer(text):
@@ -104,7 +105,7 @@ def _lines(cart):
 
 
 def _shorten(tool, data):
-    """Keep what the model needs, and never a confirmation ID."""
+    """Keep what the model needs, and never a confirmation ID or a delivery address."""
     if tool == "search_restaurants":
         keep = ("id", "name", "veg_type", "spice_level", "allergens", "price", "rating", "eta_minutes")
         return {**data, "restaurants": [
@@ -116,7 +117,7 @@ def _shorten(tool, data):
         return {"restaurant": data["restaurant"], "blocked_dishes": sum(not dish["allowed"] for dish in data["dishes"]),
                 "dishes": [{key: value for key, value in dish.items() if key not in ("allowed", "blocked_by")}
                            for dish in data["dishes"] if dish["allowed"]]}
-    return {key: value for key, value in data.items() if key != "confirmation_id"}
+    return {key: value for key, value in data.items() if key not in ("confirmation_id", "deliver_to")}
 
 
 class _Turn:
@@ -151,6 +152,7 @@ class _Turn:
     def show(self, offer, lead="Here is your order"):
         """Show a preview and wait for the user. The text comes from the tool result, not from the model."""
         total, budget = offer["total"], offer["budget"]
+        self.state["places"] = sorted({*self.state["places"], offer["deliver_to"]})
         step = "order"
         if budget < total <= SECOND_APPROVAL_ABOVE and total > self.state["budget_ok"]:
             step = "budget"
@@ -275,7 +277,9 @@ class _Turn:
         messages = [{"role": "system", "content": f"{PROMPT}\n\nLimits from this chat: {json.dumps(limits)}\n"
                      f"The user's cart now: {json.dumps(cart, ensure_ascii=False)}"}]
         for age, turn in enumerate(reversed(self.state["turns"])):
-            messages[1:1] = turn if age < FULL_TURNS else [turn[0], turn[-1]]
+            messages[1:1] = turn if age < FULL_TURNS else [turn[0], self.without_places(turn[-1])]
+            if age < FULL_TURNS:
+                messages[len(turn)] = self.without_places(turn[-1])
         messages += spoken
         for _ in range(MODEL_CALLS):
             message = await self.ask(messages)
@@ -302,6 +306,13 @@ class _Turn:
             if offer:
                 return self.show(offer)
         raise ModelError("The model did not finish")
+
+    def without_places(self, message):
+        """Hide delivery addresses that a shown preview put into the conversation."""
+        content = message["content"]
+        for place in sorted(self.state["places"], key=len, reverse=True):
+            content = content.replace(place, "the saved delivery place")
+        return {**message, "content": content}
 
     async def checked(self, reply):
         """Correct a reply that claims an order the code did not place."""
@@ -352,7 +363,8 @@ async def take_turn(call, tools, model, state, text):
     Notes
     -----
     A pending approval lasts for one message. Anything but a clear yes ends it.
-    The model is never offered ``place_order`` and never sees a confirmation ID.
+    The model is never offered ``place_order``. It never receives a confirmation ID
+    or the saved delivery address.
 
     Examples
     --------

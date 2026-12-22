@@ -106,9 +106,9 @@ What is stored
 --------------
 
 The last 20 turns are kept in the database for each user, so a restart loses nothing.
-The model provider receives messages, cart contents and tool results. The cart does
-not hold the address, but a preview does. Tokens, passwords and confirmation IDs are
-never sent.
+The model provider receives messages, cart contents and tool results. The saved
+delivery address, tokens, passwords and confirmation IDs are never sent. An address
+that the user types into a message is part of that message.
 
 ``GET /api/chat`` returns the conversation. ``DELETE /api/chat`` forgets it, with its
 limits and any waiting approval. The cart and orders stay.
