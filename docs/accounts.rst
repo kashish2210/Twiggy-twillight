@@ -67,6 +67,9 @@ Endpoints
    * - ``POST /api/chat/stream``
      - Yes
      - Send the same message and watch Genie work. See :doc:`genie`.
+   * - ``GET /api/orders/{order_id}/stream``
+     - Yes
+     - The order's statuses as they happen. See :doc:`tracking`.
    * - ``GET /api/chat``
      - Yes
      - 200 with the caller's conversation.

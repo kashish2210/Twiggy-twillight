@@ -436,3 +436,23 @@ DOC-020 · Streamed replies and visible steps (step 14, G1)
   built.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-021 · Live order tracking (step 14, G3)
+-------------------------------------------
+
+- **Scope.** Added ``GET /api/orders/{order_id}/stream`` and
+  :func:`twiggy.orders.order_progress`, described under :doc:`tracking`. Every status is
+  worked out from the stored order, so nothing new is saved and any server process can
+  continue a stream.
+- **Verification.** All 204 automated tests passed on PostgreSQL. On SQLite, 196 passed
+  and the eight that need a PostgreSQL server were skipped. Fourteen weakened copies each
+  failed the tests. With Claude Sonnet through Claude Code and five-second stages, one
+  real order was followed to ``DELIVERED``. A second was cancelled in the chat, and the
+  viewer saw it before the chat had answered. The manual build passed.
+- **Limitations.** Each viewer of an order that can still be cancelled reads the database
+  about once a second, and the number of viewers is not limited. A cancellation in the
+  last moment before ``PREPARING`` may show that status first, and then ``CANCELLED``.
+  Streaming behind a public proxy is not tested. Memory of past orders (G2) and the bonus
+  features are not built.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

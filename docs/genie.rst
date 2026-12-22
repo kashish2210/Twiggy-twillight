@@ -125,6 +125,9 @@ the server process that runs the turn.
 A line that starts with a colon only shows that the server is still working. A message
 that cannot start gets an ordinary status such as 401 or 409, not a stream.
 
+After an order is placed, follow it with ``GET /api/orders/latest/stream``. See
+:doc:`tracking`.
+
 Who decides what
 ----------------
 

@@ -10,13 +10,16 @@ import asyncio
 import json
 import logging
 import os
+import re
+import signal
+import threading
 import time
 import weakref
-from contextlib import asynccontextmanager, closing
+from contextlib import asynccontextmanager, closing, contextmanager
 from typing import Annotated, Literal
 
 import httpx2
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -33,6 +36,8 @@ from twiggy.database import open_database, serve_database, transaction
 
 LOG = logging.getLogger("twiggy.api")
 QUIET_SECONDS = 15
+# How soon a viewer sees a cancellation. Stages arrive on time, because their times are known.
+LOOK_SECONDS = 1
 
 
 class EvalProfile(BaseModel):
@@ -199,6 +204,66 @@ class LiveTurn:
             raise self.refusal
 
 
+async def follow_order(view, seen, look, stopping):
+    """Yield each new status of an order in server-sent form until the last one.
+
+    ``look`` reads the order again and returns None once the token has ended, so
+    nothing is ever sent for an ended token. The stream also ends when the server
+    stops. The viewer then connects again and continues after ``seen``.
+    """
+    spoke = time.monotonic()
+    while True:
+        for step in view["steps"]:
+            if step["number"] > seen:
+                seen, spoke = step["number"], time.monotonic()
+                event = {"type": "status", "order_id": view["order_id"], "restaurant": view["restaurant"],
+                         "total": view["total"], "status": step["status"], "since": step["since"], "text": step["text"],
+                         "can_cancel": view["can_cancel"], "final": view["final"] and step is view["steps"][-1]}
+                yield f"id: {view['order_id']}:{seen}\nevent: status\ndata: {json.dumps(event)}\n\n"
+        if view["final"]:
+            return
+        # Only an order that can still be cancelled may change before its next stage.
+        pause = min(view["next_in"], LOOK_SECONDS if view["can_cancel"] else QUIET_SECONDS)
+        try:
+            await asyncio.wait_for(stopping.wait(), max(pause, 0.02))
+            return
+        except TimeoutError:
+            pass
+        view = await run_in_threadpool(look, view["order_id"])
+        if view is None:
+            yield f"event: stopped\ndata: {json.dumps({'type': 'stopped', 'status': 401, 'detail': UNAUTHORIZED})}\n\n"
+            return
+        if time.monotonic() - spoke >= QUIET_SECONDS:
+            spoke = time.monotonic()
+            yield ": still following\n\n"
+
+
+@contextmanager
+def hear_stop(stopping):
+    """Set an event as soon as the server is told to stop.
+
+    A server first waits for its open connections and only then ends the
+    application, so streams that stay open must hear of it earlier.
+    """
+    before = {}
+    if threading.current_thread() is threading.main_thread():
+        loop = asyncio.get_running_loop()
+
+        def stop(number, frame):
+            """End the streams, then let the server do its own work."""
+            loop.call_soon_threadsafe(stopping.set)
+            before[number](number, frame)
+        for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+            number = getattr(signal, name, None)
+            if number is not None and callable(signal.getsignal(number)):
+                before[number] = signal.signal(number, stop)
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+
+
 UNAUTHORIZED = "Missing, invalid or expired token"
 
 
@@ -286,7 +351,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
     @asynccontextmanager
     async def lifespan(app):
         """Prepare the database, then accept requests until the server stops."""
-        with serve_database(database):
+        app.state.stopping = asyncio.Event()
+        with serve_database(database), hear_stop(app.state.stopping):
             async with server.session_manager.run():
                 yield
                 if working:
@@ -451,6 +517,37 @@ def create_app(database=None, clock=time.time, ask_model=None):
         await turn.started()
         # Some proxies would otherwise hold the events back until the end.
         return StreamingResponse(turn.follow(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+
+    @app.get("/api/orders/{order_id}/stream", response_class=StreamingResponse, responses={
+        200: {"content": {"text/event-stream": {}}, "description": "Events: status, or stopped when the token ends."},
+        204: {"description": "The viewer has already seen the last status."},
+        404: {"description": "The caller has no such order."}})
+    async def stream_order(order_id: Annotated[str, Path(
+            max_length=20, pattern="^[A-Za-z0-9-]+$", description="An order ID, or 'latest'.")],
+                           caller: Caller, last_event_id: Annotated[str | None, Header()] = None):
+        """Follow one of the caller's orders. Last-Event-ID skips what was already seen."""
+        user_id, token = caller
+
+        def look(order_id):
+            """Read the order with its own connection, but only while the token is current."""
+            with connect() as db:
+                now = clock()
+                if accounts.authenticate(db, token, now=now) != user_id:
+                    return None
+                return orders.order_progress(db, user_id, order_id, now=now)
+        try:
+            view = await run_in_threadpool(look, None if order_id.lower() == "latest" else order_id)
+        except orders.OrderError as error:
+            raise HTTPException(404, str(error)) from None
+        if view is None:
+            raise HTTPException(401, UNAUTHORIZED, headers={"WWW-Authenticate": "Bearer"})
+        # An ID from another order counts as nothing seen.
+        known = re.fullmatch(re.escape(view["order_id"]) + r":([0-9]{1,2})", last_event_id or "")
+        seen = int(known[1]) if known else -1
+        if view["final"] and seen >= view["steps"][-1]["number"]:
+            return Response(status_code=204)
+        return StreamingResponse(follow_order(view, seen, look, app.state.stopping), media_type="text/event-stream",
+                                 headers={"X-Accel-Buffering": "no"})
 
     @app.get("/api/chat")
     def read_chat(caller: Caller) -> ChatHistory:

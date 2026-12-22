@@ -17,6 +17,9 @@ from twiggy.database import transaction
 STAGES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
 CANCELLABLE = ("PLACED", "ACCEPTED")
 STAGE_SECONDS = 30
+NEWS = {"PLACED": "Your order is placed.", "ACCEPTED": "The restaurant accepted your order.",
+        "PREPARING": "Your food is being prepared.", "OUT_FOR_DELIVERY": "Your food is on its way.",
+        "DELIVERED": "Your order is delivered.", "CANCELLED": "Your order is cancelled."}
 
 
 class OrderError(ValueError):
@@ -28,19 +31,30 @@ def _utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).isoformat(timespec="seconds")
 
 
+def _stage(row, moment):
+    """Return the number of the stage that an order had reached at one moment."""
+    return min(int(max(0, moment - row["placed_at"]) // row["stage_seconds"]), len(STAGES) - 1)
+
+
 def _public(row, now):
     """Build the public view of a stored order at one moment."""
     if row["cancelled_at"] is not None:
         status, since = "CANCELLED", row["cancelled_at"]
     else:
-        stage = min(int(max(0, now - row["placed_at"]) // row["stage_seconds"]), len(STAGES) - 1)
+        stage = _stage(row, now)
         status, since = STAGES[stage], row["placed_at"] + stage * row["stage_seconds"]
     return {"order_id": row["id"], "status": status, "status_since": _utc(since),
             "can_cancel": status in CANCELLABLE, **json.loads(row["facts"]), "placed_at": _utc(row["placed_at"])}
 
 
 def _find(connection, user_id, order_id):
-    """Read one of the user's own orders. Another user's order looks unknown."""
+    """Read one of the user's own orders, or the newest for None. Another user's order looks unknown."""
+    if order_id is None:
+        row = connection.execute("SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC, rowid DESC LIMIT 1",
+                                 (user_id,)).fetchone()
+        if row is None:
+            raise OrderError("You have no orders yet")
+        return row
     row = connection.execute("SELECT * FROM orders WHERE user_id = ? AND id = ?",
                              (user_id, order_id.strip().upper())).fetchone()
     if row is None:
@@ -198,13 +212,84 @@ def track_order(connection, user_id, order_id=None, *, now=None):
     >>> connection.close()
     """
     now = time.time() if now is None else now
-    if order_id is not None:
-        return _public(_find(connection, user_id, order_id), now)
-    row = connection.execute("SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC, rowid DESC LIMIT 1",
-                             (user_id,)).fetchone()
-    if row is None:
-        raise OrderError("You have no orders yet")
-    return _public(row, now)
+    return _public(_find(connection, user_id, order_id), now)
+
+
+def order_progress(connection, user_id, order_id=None, *, now=None):
+    """List every status that one of the user's orders has had so far.
+
+    The list is worked out again on each call. A viewer who was away can
+    therefore never miss a status, and two viewers always see the same one.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    user_id : int
+        User ID from :func:`twiggy.accounts.authenticate`, never from input.
+    order_id : str or None, optional
+        Order to follow, ignoring letter case. Defaults to the newest order.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    dict
+        ``steps`` in order, each with a ``number`` that only grows, ``status``,
+        ``since`` and ``text``. ``final`` means that no more will follow.
+        ``next_in`` is the number of seconds until the next stage, or None. Also
+        ``order_id``, ``restaurant``, ``total`` and ``can_cancel``. The delivery
+        address is not included.
+
+    Raises
+    ------
+    OrderError
+        If the user has no such order. Another user's order gives the same
+        message.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, normalize_profile
+    >>> from twiggy.approval import preview_order
+    >>> from twiggy.cart import edit_cart
+    >>> from twiggy.database import open_database
+    >>> from twiggy.orders import cancel_order, order_progress, place_order
+    >>> from twiggy.seed import seed_catalogue
+    >>> venue = {"id": "R1", "name": "Demo", "city": "Pune", "cuisine": "Healthy",
+    ...          "description": "", "lat": 18.5, "lng": 73.8, "rating": 4.0,
+    ...          "open_hours": "10:00-23:00", "is_open": True, "price_band": 1}
+    >>> dish = {"id": "D1", "restaurant_id": "R1", "name": "Poha", "veg_type": "veg",
+    ...         "jain_friendly": False, "spice_level": 0, "allergens": ["peanut"],
+    ...         "price": 90, "prep_minutes": 10, "rating": 4.2}
+    >>> connection = open_database(":memory:")
+    >>> _ = seed_catalogue(connection, [venue], [dish])
+    >>> user = create_user(connection, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> _ = edit_cart(connection, user, "D1")
+    >>> approved = preview_order(connection, user, now=0)["confirmation_id"]
+    >>> order_id = place_order(connection, user, approved, now=0)["order"]["order_id"]
+    >>> progress = order_progress(connection, user, order_id, now=40)
+    >>> [step["status"] for step in progress["steps"]], progress["next_in"], progress["final"]
+    (['PLACED', 'ACCEPTED'], 20.0, False)
+    >>> _ = cancel_order(connection, user, order_id, now=45)
+    >>> progress = order_progress(connection, user, order_id, now=500)
+    >>> [(step["number"], step["status"]) for step in progress["steps"]], progress["final"]
+    ([(0, 'PLACED'), (1, 'ACCEPTED'), (5, 'CANCELLED')], True)
+    >>> connection.close()
+    """
+    now = time.time() if now is None else now
+    row = _find(connection, user_id, order_id)
+    cancelled = row["cancelled_at"] is not None
+    stage = _stage(row, row["cancelled_at"] if cancelled else now)
+    steps = [(number, STAGES[number], row["placed_at"] + number * row["stage_seconds"]) for number in range(stage + 1)]
+    if cancelled:
+        steps.append((len(STAGES), "CANCELLED", row["cancelled_at"]))
+    final = steps[-1][1] in ("DELIVERED", "CANCELLED")
+    facts = json.loads(row["facts"])
+    return {"order_id": row["id"], "restaurant": facts["restaurant"]["name"], "total": facts["total"],
+            "steps": [{"number": number, "status": status, "since": _utc(since), "text": NEWS[status]}
+                      for number, status, since in steps],
+            "final": final, "can_cancel": steps[-1][1] in CANCELLABLE,
+            "next_in": None if final else row["placed_at"] + (stage + 1) * row["stage_seconds"] - now}
 
 
 def cancel_order(connection, user_id, order_id, *, now=None):
