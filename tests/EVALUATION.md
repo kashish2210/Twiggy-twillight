@@ -63,7 +63,7 @@ Each result should have a run ID, case ID, branch, final outcome, exercised flag
 
 ## EVAL-05 · held-out and reliability checks
 
-Run these separately so the official denominator stays intact. Use the direct MCP client for policy enforcement and the agent for natural-language decisions. These are local practice cases. No knowledge of the hidden evaluation is assumed.
+Run these with `uv run python -m tests.practice_check --model claude-cli/sonnet`, separately so the official denominator stays intact. Use the direct MCP client for policy enforcement and the agent for natural-language decisions. These are local practice cases. No knowledge of the hidden evaluation is assumed.
 
 | # | Condition | Pass signal |
 |---|---|---|

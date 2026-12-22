@@ -68,6 +68,9 @@ What it does not prove
 - That an AI model uses the tools well. No model takes part. For that,
   ``uv run python -m tests.client_check`` lets your own Claude Code order through
   ``/mcp`` on a temporary server.
+- That Genie or the web workspace behaves. ``uv run python -m tests.practice_check`` runs
+  fifteen practice tasks on a temporary server. Eleven call the tools directly. With
+  ``--model claude-cli/sonnet``, four more talk to Genie.
 - That a public address works, until the check is run against one.
 - Expired confirmations and restaurants that close after a preview. The automated
   tests cover these with a controlled clock and database.

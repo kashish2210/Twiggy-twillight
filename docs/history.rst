@@ -491,3 +491,23 @@ DOC-022 · Memory of past orders (step 14, G2)
   the orders. The bonus features are not built.
 - **Assistance.** Claude Code wrote the code, tests and documentation, and read the
   evaluation replies. Owner review remains open.
+
+DOC-023 · Submission rehearsal (step 15)
+----------------------------------------
+
+- **Scope.** Rehearsed the submission on a fresh clone of ``b9712a1``, following only the
+  README. Added ``tests/practice_check.py`` for the fifteen practice tasks, and
+  ``tests/test_practice.py`` for the eleven that need no model. The results and open points
+  are in ``tests/RELEASE.md``.
+- **Verification.** Setup, 209 automated tests, the outside check (16 of 16), a real order
+  through Claude Code, the practice tasks (15 of 15), the live conversations (23 of 23
+  messages) and a browser walkthrough passed. Eight tests need a PostgreSQL server and were
+  skipped. Ten weakened copies of the rules each failed the practice check. An eleventh was
+  still refused by a second rule, and failed once that was removed too. The manual build
+  passed. With the new test, 210 of 218 automated tests passed in the project itself on SQLite,
+  and the same eight were skipped.
+- **Limitations.** Nothing public was tested: the public repository is older than this
+  revision, and there is no deployment. The history was searched with a script, not a
+  dedicated secret scanner. Later changes to the web workspace were not rehearsed.
+- **Assistance.** Claude Code ran the rehearsal and wrote the check and documentation. Owner
+  review remains open.
