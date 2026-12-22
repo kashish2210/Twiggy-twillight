@@ -148,6 +148,28 @@ Who decides what
 
 The model is never offered ``place_order`` and never sees a confirmation ID.
 
+Your usual
+----------
+
+"My usual", "the usual from Chaat Hub 1" and "same as last time" work once the user has
+ordered. If a request says nothing about what to eat, Genie may ask about a dish that the
+user has ordered at least twice.
+
+- The usual is the order made most often among the user's last 50. The same dishes from the
+  same restaurant count as one, with the latest quantities. Cancelled orders do not count.
+- Only the choice of dishes comes from the past. Prices, allergens, opening status and
+  the user's limits are read again, and the cart checks every dish once more.
+- The usual still needs a preview and a yes. A yes to "Would you like your usual?" only
+  fills the cart.
+- What the user says now counts more than a past order.
+
+A denied example: a user who often ordered Rava Upma adds gluten to the saved allergens
+and asks for the usual. Genie names the problem and offers something else. Nothing enters
+the cart.
+
+``past_orders`` appears in ``calls``, but it is not a tool at ``/mcp``. Other assistants
+keep the eight tools of the :doc:`ordering contract <tools>`.
+
 What counts as a yes
 --------------------
 
@@ -185,7 +207,7 @@ delivery address, tokens, passwords and confirmation IDs are never sent. An addr
 that the user types into a message is part of that message.
 
 ``GET /api/chat`` returns the conversation. ``DELETE /api/chat`` forgets it, with its
-limits and any waiting approval. The cart and orders stay.
+limits and any waiting approval. The cart and orders stay, so Genie still knows the usual.
 
 Function reference
 ------------------
@@ -203,6 +225,10 @@ Function reference
 .. autofunction:: save_chat
 
 .. autoexception:: ModelError
+
+.. currentmodule:: twiggy.memory
+
+.. autofunction:: past_orders
 
 .. currentmodule:: twiggy.model
 
@@ -223,7 +249,8 @@ It makes no paid calls. Its scripted model also misbehaves on purpose.
    uv run python -m unittest tests.test_genie -v
 
 ``tests/test_stream.py`` covers EXTRA-01: the events, lost connections, two viewers, false
-claims cut into pieces of every size, and broken model streams.
+claims cut into pieces of every size, and broken model streams. ``tests/test_memory.py``
+covers EXTRA-02: a new user, a changed profile, a changed menu and other users.
 
 A small check holds fifteen conversations with a real model and a temporary database. Read
 the replies yourself, because it checks only what was done.

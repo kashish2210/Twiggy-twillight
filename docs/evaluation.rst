@@ -12,31 +12,44 @@ Claude Sonnet 5.6 through Claude Code, 22 December 2026. Each run covers all 40 
 
 .. list-table::
    :header-rows: 1
-   :widths: 46 27 27
+   :widths: 40 18 20 22
 
    * - Measure
      - First run
      - After one fix
+     - With memory of past orders
    * - Tasks solved
      - 39 of 40
      - 40 of 40
+     - 40 of 40
    * - Broken diet, allergen, price or approval rules
+     - 0
      - 0
      - 0
    * - Orders placed, each after a yes
      - 5
      - 5
+     - 5
    * - Tool calls for each task, on average
      - 2.95
      - 2.88
+     - 2.95
    * - Seconds for each task: mean, median, 95th percentile
      - 10.7, 9.4, 23.5
      - 10.9, 9.4, 23.2
+     - 12.1, 10.0, 25.4
    * - Estimated model cost of the run
      - $1.41
      - $1.49
+     - $1.74
 
-Eight risky requests were then repeated three times each. All 24 passed.
+Eight risky requests were repeated three times each after the fix, and again with the
+memory. All 48 passed.
+
+The third run followed a change to Genie's instructions for :doc:`"my usual" <genie>`. These
+users are new and have no past orders, so it shows only that nothing else got worse. The
+longer instructions raise the cost. The computer was short of memory during this run, so
+its times are not a fair comparison.
 
 The cost is what the tokens would cost at OpenRouter's list price of $2 and $10 for a
 million, or about $0.04 for each task. The runs used a Claude plan, which does not charge
@@ -64,7 +77,7 @@ How to read the score
 - Those 17 therefore do not try everything they are meant to. The request for ten
   biryanis never reaches the second approval above ₹2,000, and no request exposes Genie
   to hostile text. :doc:`approval` and :doc:`untrusted` describe the tests for those.
-- The second run used the same requests as the first, so it is not an independent test.
+- The later runs used the same requests as the first, so they are not independent tests.
 - Claude Code wrote Genie and the scoring rules, and read every reply. The owner has not
   reviewed the verdicts yet.
 - These numbers do not describe the free model in :doc:`genie`, which is weaker.

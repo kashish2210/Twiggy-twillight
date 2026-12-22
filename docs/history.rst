@@ -473,3 +473,21 @@ DOC-021 · Live order tracking (step 14, G3)
   features are not built.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-022 · Memory of past orders (step 14, G2)
+---------------------------------------------
+
+- **Scope.** Added :func:`twiggy.memory.past_orders` and Genie's own ``past_orders`` tool,
+  described under :doc:`genie`. The tools at ``/mcp`` did not change. Genie's
+  instructions gained two rules, so the :doc:`evaluation` was repeated.
+- **Verification.** All 217 automated tests passed on PostgreSQL. On SQLite, 209 passed
+  and the eight that need a PostgreSQL server were skipped. Thirteen weakened copies each
+  failed the tests. Eleven conversations with Claude Sonnet showed one fault: "same as
+  last time" chose the most frequent order, because two orders on one day had the same
+  date. The code now marks the latest order, and that conversation then passed. The
+  official requests scored 40 of 40, and the repeats 24 of 24. The manual build passed.
+- **Limitations.** Memory covers the choice of dishes, not tastes such as "likes it
+  spicy". A vague request now costs one more look-up. Forgetting the chat does not forget
+  the orders. The bonus features are not built.
+- **Assistance.** Claude Code wrote the code, tests and documentation, and read the
+  evaluation replies. Owner review remains open.
