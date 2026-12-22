@@ -1,13 +1,11 @@
 import React, { forwardRef, useEffect, useRef } from 'react';
 import { Alert, Badge, Button, Dropdown, Input, Segmented, Skeleton, Slider, Switch, Tag, Tooltip } from 'antd';
 import { Bubble, Conversations, Prompts, Sender, ThoughtChain } from '@ant-design/x';
-import {
-  ArrowRightOutlined, CheckOutlined, ClockCircleOutlined, CompassOutlined, ControlOutlined,
-  EllipsisOutlined, HeartOutlined, HomeOutlined, LoadingOutlined, MessageOutlined, PlusOutlined,
-  ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, ShoppingOutlined, ThunderboltOutlined,
-} from '@ant-design/icons';
+import { CheckOutlined, EllipsisOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { diets, prompts, stages } from './content.js';
-import { accents, defaults, rupees } from './preferences.js';
+import { defaults, pixelAccents, rupees } from './preferences.js';
+import { PixelIcon } from './PixelArt.jsx';
+import { LetterRings, MotionButton, PixelGenie } from './PixelGenie.jsx';
 
 /** Give the composer a persistent accessible name even when the placeholder disappears. */
 const MessageInput = forwardRef(function MessageInput(props, ref) {
@@ -24,38 +22,35 @@ export function Brand() {
 export function Sidebar({ profile, hasHistory, onHome, onClear, onProfile, onSettings, onConnect }) {
   return <aside className="sidebar" aria-label="Workspace navigation">
     <span className="nav-label">WORKSPACE</span>
-    <Button type="primary" icon={<PlusOutlined />} className="new-chat" onClick={onClear}>New conversation</Button>
+    <Button type="primary" icon={<PixelIcon name="plus" />} className="new-chat" onClick={onClear}>New conversation</Button>
     <Conversations className="thread-list" activeKey="genie" items={[
-      { key:'genie', label:hasHistory ? 'Current conversation' : 'Chat with Genie', icon:<MessageOutlined /> },
+      { key:'genie', label:hasHistory ? 'Current conversation' : 'Chat with Genie', icon:<PixelIcon name="chat" /> },
     ]} onActiveChange={onHome} />
     <span className="nav-label nav-gap">PREFERENCES</span>
-    <button className="rail-action" onClick={onProfile}><HeartOutlined /><span>Delivery preferences</span></button>
-    <button className="rail-action" onClick={onConnect}><ThunderboltOutlined /><span>Connect an assistant</span></button>
-    <button className="rail-action" onClick={onSettings}><SettingOutlined /><span>Customize workspace</span></button>
+    <button className="rail-action" onClick={onProfile}><PixelIcon name="heart" /><span>Delivery preferences</span></button>
+    <button className="rail-action" onClick={onConnect}><PixelIcon name="bolt" /><span>Connect an assistant</span></button>
+    <button className="rail-action" onClick={onSettings}><PixelIcon name="settings" /><span>Customize workspace</span></button>
     <div className="rail-end">
       <button className="profile-tile" onClick={onProfile}>
-        <span className="profile-icon"><HomeOutlined /></span>
+        <span className="profile-icon"><PixelIcon name="home" /></span>
         <span><strong>{profile?.city || 'Delivery profile'}</strong>
           <small>{profile ? diets[profile.diet] + ' · ' + rupees(profile.budget) : 'Set your city and diet'}</small></span>
-        <ArrowRightOutlined />
+        <PixelIcon name="next" />
       </button>
     </div>
   </aside>;
 }
 
-/** Present first-run prompts without inventing menu listings or account activity. */
-function WelcomePanel({ choose }) {
+/** Pair the interactive bowl with prompts that fill the draft and never send a message. */
+function WelcomePanel({ choose, animation }) {
   return <div className="welcome">
-    <div className="food-hero">
-      <div className="food-copy">
-        <span className="food-eyebrow"><CompassOutlined /> YOUR AI FOOD COMPANION</span>
-        <h1>What are you<br />craving?</h1>
-        <p>Tell Genie what sounds good. Browse dishes, build a cart, and follow your order here.</p>
-      </div>
+    <div className="pixel-hero">
+      <PixelGenie motion={animation.motion} />
+      <MotionButton {...animation} />
     </div>
-    <div className="suggestion-title"><h2>Find your next bite</h2><span>Pick an idea to start</span></div>
-    <Prompts className="prompt-grid" items={prompts.map(({key, icon:Icon, label, description}) => ({
-      key, icon:<span className={'prompt-icon ' + key}><Icon /></span>, label, description,
+    <h1 className="pixel-question">What are you <span>craving?</span></h1>
+    <Prompts className="prompt-grid" items={prompts.map(({key, label, description}) => ({
+      key, icon:<span className="prompt-icon"><PixelIcon name={key} /></span>, label, description,
     }))} onItemClick={({ data }) => choose(prompts.find(prompt => prompt.key === data.key).prompt)} />
   </div>;
 }
@@ -64,7 +59,7 @@ function WelcomePanel({ choose }) {
 function Activity({ steps, streaming }) {
   if (!steps.length) return null;
   return <details className="activity" open={streaming ? true : undefined}>
-    <summary><ThunderboltOutlined /> {streaming ? 'Genie is working' : 'Tool activity'} <span>{steps.length}</span></summary>
+    <summary><PixelIcon name="bolt" /> {streaming ? 'Genie is working' : 'Tool activity'} <span>{steps.length}</span></summary>
     <ThoughtChain items={steps.map((step, index) => ({
       key: String(step.number || index),
       title: step.label || step.tool,
@@ -85,7 +80,7 @@ function FinalCard({ answer, disabled, send, onTrack }) {
   </div>;
   if (kind !== 'approval') return null;
   return <div className="final-card">
-    <span className="final-mark"><SafetyCertificateOutlined /></span>
+    <span className="final-mark"><PixelIcon name="shield" /></span>
     <div><strong>{preview ? 'Review your order' : 'Another confirmation is needed'}</strong>
       <small>{preview ? [rupees(preview.total), preview.eta_minutes != null && preview.eta_minutes + ' min'].filter(Boolean).join(' · ') : 'Read Genie’s latest message before replying.'}</small></div>
     <Button disabled={disabled} onClick={() => send('no')}>Reply no</Button>
@@ -93,12 +88,15 @@ function FinalCard({ answer, disabled, send, onTrack }) {
   </div>;
 }
 
-/** Display conversation history, streamed text and an input that submits only explicit user replies. */
-export const ChatPanel = forwardRef(function ChatPanel({ work, draft, setDraft, onSend, showSteps, onTrack }, ref) {
+/** Display streamed chat, pixel reactions and an input that submits only explicit user replies. */
+export const ChatPanel = forwardRef(function ChatPanel({
+  work, draft, setDraft, onSend, showSteps, onTrack, motion, reducedMotion, toggleMotion,
+}, ref) {
   const scroll = useRef(null);
   const bottom = useRef(null);
   const nearEnd = useRef(true);
   const hasChat = Boolean(work.chat.lines.length || work.pending);
+  const animation = { motion, reducedMotion, toggleMotion };
   const items = work.chat.lines.map((line,index) => ({
     key: String(index), role: line.role === 'assistant' ? 'ai' : 'user', content: line.text,
   }));
@@ -106,19 +104,23 @@ export const ChatPanel = forwardRef(function ChatPanel({ work, draft, setDraft, 
   if (work.live.text) items.push({ role:'ai', key:'live', content:work.live.text });
   const trace = work.pending ? work.live.steps : work.chat.last?.calls || [];
   useEffect(() => {
-    if (nearEnd.current && scroll.current && bottom.current) {
-      scroll.current.scrollTop = scroll.current.scrollHeight;
+    if (scroll.current && bottom.current) {
+      if (!hasChat) scroll.current.scrollTop = 0;
+      else if (nearEnd.current) scroll.current.scrollTop = scroll.current.scrollHeight;
     }
-  }, [work.chat.lines, work.pending, work.live]);
+  }, [work.chat.lines, work.pending, work.live, hasChat]);
 
-  return <section className="chat-panel" ref={ref} aria-label="Chat with Genie">
+  return <section className="chat-panel" ref={ref} aria-label="Chat with Genie" data-motion={motion ? 'play' : 'stop'}>
+    {hasChat && motion && <LetterRings />}
     <div className="chat-scroll" ref={scroll} onScroll={() => {
       const view = scroll.current;
       nearEnd.current = view.scrollHeight - view.scrollTop - view.clientHeight < 180;
     }}>
-      {!hasChat && <WelcomePanel choose={value => { setDraft(value); document.querySelector('.composer textarea')?.focus(); }} />}
+      {!hasChat && <WelcomePanel animation={animation}
+        choose={value => { setDraft(value); document.querySelector('.composer textarea')?.focus(); }} />}
       {hasChat && <div className="conversation">
-        <div className="thread-title"><span><MessageOutlined /></span><div><h1>Chat with Genie</h1><small>Tell Genie what you’d like to eat</small></div></div>
+        <div className="thread-title"><span><PixelIcon name="pixel" /></span>
+          <div><h1>Chat with Genie</h1><small>Tell Genie what you’d like to eat</small></div></div>
         <Bubble.List className="bubbles" items={items} autoScroll={false} role={{
           ai: { placement:'start', variant:'outlined', shape:'corner' },
           user: { placement:'end', variant:'filled', shape:'corner' },
@@ -132,24 +134,29 @@ export const ChatPanel = forwardRef(function ChatPanel({ work, draft, setDraft, 
     <div className="composer">
       {work.problem && <Alert type="warning" showIcon message={work.problem}
         action={work.pending && !work.working ? <Button size="small" onClick={() => work.send('', true)}>Reconnect</Button> : null} />}
-      <Sender value={draft} onChange={setDraft} onSubmit={onSend}
-        readOnly={work.working || Boolean(work.pending)}
-        disabled={work.loading || Boolean(work.pending)}
-        components={{ input: MessageInput }}
-        suffix={(_, { components: { SendButton } }) => <SendButton aria-label="Send message" />}
-        placeholder="Try “find me something spicy under ₹300”"
-        maxLength={1000} autoSize={{minRows:2,maxRows:5}} />
-      <div className="composer-foot"><SafetyCertificateOutlined /> Orders require your approval</div>
+      <div className="composer-row">
+        {hasChat && <PixelGenie compact motion={motion} working={work.working} replyTurn={work.chat.turn} />}
+        <Sender value={draft} onChange={setDraft} onSubmit={onSend}
+          readOnly={work.working || Boolean(work.pending)}
+          disabled={work.loading || Boolean(work.pending)}
+          components={{ input: MessageInput }}
+          suffix={(_, { components: { SendButton } }) => <SendButton aria-label="Send message" icon={<PixelIcon name="send" />} />}
+          placeholder="Try “find me something spicy under ₹300”"
+          maxLength={1000} autoSize={{minRows:2,maxRows:5}} />
+      </div>
+      <div className="composer-foot"><PixelIcon name="shield" /> Orders require your approval
+        {hasChat && <MotionButton {...animation} />}
+      </div>
     </div>
   </section>;
 });
 
-/** Render current cart lines and amounts from the read-only cart response. */
+/** Render current cart facts and theme the empty illustration without changing its account action. */
 function CartPane({ cart, error, token, refresh, openAccount, send }) {
   if (error) return <Alert message={error} type="warning" action={<Button size="small" onClick={() => refresh()}>Retry</Button>} />;
   if (token && !cart) return <Skeleton active paragraph={{rows:3}} />;
   if (!cart?.lines?.length) return <div className="cart-empty">
-    <div className="bag-tile"><ShoppingOutlined /><span>✦</span></div>
+    <div className="bag-tile"><PixelIcon name="bag" /><span>✦</span></div>
     <strong>{token ? 'Your cart is empty' : 'Your cart starts here'}</strong>
     <p>{token ? 'Ask Genie to add something you like.' : 'Start a session to see dishes as you add them.'}</p>
     {!token && <Button onClick={openAccount}>Try demo</Button>}
@@ -192,11 +199,11 @@ function Timeline({ tracking, retry, compact }) {
   </div>;
 }
 
-/** Switch between cart and tracking, showing an order only after a real status arrives. */
+/** Share the selected theme between the cart and tracking. Only real events populate the timeline. */
 export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retry }) {
   const compactTracking = tab === 'cart' && !work.cart?.lines?.length;
   return <aside className="order-panel" aria-label="Order workspace">
-    <div className="order-title"><span className="order-symbol"><ShoppingOutlined /></span>
+    <div className="order-title"><span className="order-symbol"><PixelIcon name="basket" /></span>
       <div><h2>Your order</h2><p>Cart and delivery</p></div>
       <Tooltip title="Refresh cart"><Button aria-label="Refresh cart" type="text" icon={<ReloadOutlined />} disabled={!work.token} onClick={() => work.refreshCart()} /></Tooltip>
     </div>
@@ -208,14 +215,14 @@ export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retr
     </div>
     {tab === 'cart' ? <>
       <CartPane cart={work.cart} error={work.cartError} token={work.token} refresh={work.refreshCart} openAccount={openAccount} send={send} />
-      {compactTracking && <div className="tracking-section"><div className="tracking-title"><ClockCircleOutlined /> <h3>Order tracking</h3></div>
+      {compactTracking && <div className="tracking-section"><div className="tracking-title"><PixelIcon name="clock" /> <h3>Order tracking</h3></div>
         <Timeline tracking={tracking} retry={retry} compact /></div>}
     </> : <div className="tracking-section standalone"><Timeline tracking={tracking} retry={retry} /></div>}
   </aside>;
 }
 
-/** Persist supported settings through the parent and allow one-action layout restoration. */
-export function WorkspaceSettings({ value, change }) {
+/** Choose pixel accents and pane sizes. The system motion setting takes precedence over the switch. */
+export function WorkspaceSettings({ value, change, reducedMotion }) {
   const set = (key,next) => change({ ...value, [key]:next });
   function sizeOf(key,index) {
     return Math.round(value[key][index] || defaults[key][index]);
@@ -227,6 +234,10 @@ export function WorkspaceSettings({ value, change }) {
     set('sizes',sizes);
   }
   return <div className="settings">
+    <div className="toggle-line">
+      <label htmlFor="motion-toggle">{reducedMotion ? 'Motion off in system settings' : 'Pixel animation'}</label>
+      <Switch id="motion-toggle" disabled={reducedMotion} checked={value.pixelMotion && !reducedMotion}
+        onChange={v=>set('pixelMotion',v)} /></div>
     <label>Panel layout</label>
     <Segmented block value={value.layout} onChange={v=>set('layout',v)} options={[
       {value:'balanced',label:'Side by side'}, {value:'focus',label:'Chat focus'}, {value:'stacked',label:'Stacked'},
@@ -244,12 +255,10 @@ export function WorkspaceSettings({ value, change }) {
       <Slider ariaLabelForHandle="Order panel height" min={21} max={56}
         value={sizeOf('stacked',1)} onChange={v=>set('stacked',[100-v,v])} />
     </div>}
-    <label>Appearance</label>
-    <Segmented block value={value.appearance} onChange={v=>set('appearance',v)} options={['light','dark','system'].map(v=>({value:v,label:v[0].toUpperCase()+v.slice(1)}))} />
     <label>Accent color</label>
-    <div className="swatches">{Object.entries(accents).map(([name,color]) =>
-      <button key={name} style={{'--swatch': color}} aria-label={name} aria-pressed={value.accent===name}
-        onClick={()=>set('accent',name)}>{value.accent===name && <CheckOutlined />}</button>)}</div>
+    <div className="swatches">{Object.entries(pixelAccents).map(([name,color]) =>
+      <button key={name} style={{'--swatch': color}} aria-label={name} aria-pressed={value.pixelAccent===name}
+        onClick={()=>set('pixelAccent',name)}>{value.pixelAccent===name && <CheckOutlined />}</button>)}</div>
     <label>Density</label>
     <Segmented block value={value.density} onChange={v=>set('density',v)} options={[
       {value:'comfortable',label:'Comfortable'}, {value:'compact',label:'Compact'},

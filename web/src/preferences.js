@@ -1,20 +1,19 @@
 export const defaults = {
   layout: 'balanced', sizes: [18, 56, 26], stacked: [69, 31], stackedNav: [18, 82],
-  accent: 'herb', appearance: 'light', density: 'comfortable', showSteps: true,
+  density: 'comfortable', showSteps: true, pixelAccent: 'apricot', pixelMotion: true,
 };
 
-export const accents = { herb: '#226448', plum: '#805182', chili: '#a54630', indigo: '#4e5d97' };
+export const pixelAccents = { apricot: '#ffad65', lime: '#c3ee80', lilac: '#c8adff', aqua: '#7ce4db' };
 
-/** Restore only recognized workspace preferences. Authentication is never in this store. */
+/** Restore layout and pixel preferences only. Legacy themes and unknown keys are dropped on the next save. */
 export function readPreferences(storage) {
   try {
     const saved = JSON.parse(storage.getItem('twiggy.ui.v1') || '{}');
     const result = { ...defaults };
     for (const [key, options] of Object.entries({
       layout: ['balanced', 'focus', 'stacked'],
-      appearance: ['light', 'dark', 'system'],
       density: ['comfortable', 'compact'],
-      accent: Object.keys(accents),
+      pixelAccent: Object.keys(pixelAccents),
     })) {
       if (options.includes(saved[key])) result[key] = saved[key];
     }
@@ -24,7 +23,9 @@ export function readPreferences(storage) {
         result[key] = saved[key];
       }
     }
-    if (typeof saved.showSteps === 'boolean') result.showSteps = saved.showSteps;
+    for (const key of ['showSteps', 'pixelMotion']) {
+      if (typeof saved[key] === 'boolean') result[key] = saved[key];
+    }
     return result;
   } catch {
     return { ...defaults };

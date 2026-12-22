@@ -39,9 +39,38 @@ Side by side shows three resizable panels. Drag either divider to resize,
 collapse an outer panel with its arrow or double-click a divider to restore
 its layout. **Stacked** places the order panel below chat. **Chat focus** and
 the narrow-screen layout move the supporting panels into drawers. Use
-**Customize workspace** to change layout, appearance, density, accent or
+**Customize workspace** to change layout, animation, density, accent or
 visible tool activity, or resize a panel with the labeled sliders. Changes
 persist in this browser. **Reset workspace** restores the defaults.
+
+Play with the pixel bowl
+------------------------
+
+The whole workspace uses the pixel theme. Open **Customize workspace**
+and choose apricot, lime, lilac or aqua under **Accent color**. Apricot
+is the default. Returning users keep their saved layout, density and tool
+visibility. Older light and dark settings are ignored.
+
+1. Choose **A little heat** to fill the composer. Leave the text unsent.
+2. Press and hold the bowl to speed up the rings. Release to let them slow
+   down. You can also focus **Play with Genie’s bowl** and hold Space or
+   Enter. Your draft should still be there.
+3. Send the message when ready. The little bowl beside the composer moves
+   while Genie works. The rings briefly appear behind the conversation when
+   a reply arrives. Press the little bowl to replay the effect.
+4. Choose **Pause pixel animation** and reload. The rings should stay
+   still. Resume with **Play pixel animation**. If your device requests
+   reduced motion, the artwork stays still and the switch in settings
+   explains why.
+
+The words around the bowl are decorative. They do not describe available
+dishes or dietary suitability. Playing with the illustration cannot send
+a message, edit a cart or accept a preview. For example, try the bowl while
+**Reply yes** is visible. Check that the preview stays open until you
+explicitly reply.
+
+The artwork uses original SVG shapes. The browser loads Pixelify Sans and
+Geist Mono locally. The build includes their licenses in ``font-licenses.txt``.
 
 How the browser uses the API
 ----------------------------
@@ -74,4 +103,5 @@ Run ``npm --prefix web test`` for the transport and preference checks and
 verify an empty cart, a real preview, explicit approval, live tracking and
 session recovery. Verify drag, collapse and restore, saved preferences and
 the narrow-screen drawers. Use independent application tests for purchasing
-policy. The welcome photograph is an illustration of paneer tikka.
+policy. Check that **Reset workspace** restores apricot and the standard
+layout, and that the bowl remains available.

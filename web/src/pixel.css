@@ -1,0 +1,200 @@
+/* Fontsource bundles both variable fonts locally. */
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/pixelify-sans';
+
+.pixel-icon { width: 1em; height: 1em; display: inline-block; flex: none }
+.order-symbol, .profile-icon, .final-mark, .tracking-title .pixel-icon { color: var(--accent) }
+.thread-list .pixel-icon, .activity .pixel-icon { vertical-align: -.12em }
+:is(.sign-in,.cart-empty .ant-btn) { background: var(--surface); border-color: #59595e; box-shadow: 2px 2px 0 #0d0d10 }
+.sidebar { padding-inline: clamp(11px, 1.1vw, 18px) }
+:is(.order-symbol,.profile-icon,.final-mark,.quantity,.stage-dot,.account-button span:first-child) { border-radius: 1px }
+.sidebar .new-chat.ant-btn { font-size: clamp(11px, .96vw, 14px); letter-spacing: -.4px; padding-inline: 6px; box-shadow: 3px 3px #0c0c0d }
+:is(.app,.twiggy-overlay) .ant-btn-primary:not(:disabled), .current .stage-dot, .reached .stage-dot { color: #181614; background: var(--accent) }
+:is(.app,.twiggy-overlay) .ant-btn-primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent), white 22%); color: #181614 }
+.thread-list .ant-conversations-item { font-size: 12px; border-radius: 2px }
+.rail-action { font-size: 12px; padding-inline: 9px }
+.nav-label { letter-spacing: .16em; color: #a09da0 }
+.profile-tile { padding-inline: 7px }
+:is(.sidebar,.order-panel,.chat-scroll) { scrollbar-width: thin; scrollbar-color: #494950 transparent }
+.order-title h2, .thread-title h1 { font: 600 24px/1 var(--display); letter-spacing: -.6px }
+.order-panel .order-tabs .ant-segmented { border: 1px solid var(--border); font-size: 12px }
+.order-panel .order-tabs .ant-segmented-item-selected { color: var(--accent); background: #303034 }
+.order-panel .bag-tile { background: none; color: var(--accent); font-size: 50px }
+.bag-tile > span:last-child { color: var(--accent); font-size: 17px; right: -6px; top: -7px }
+.cart-empty p, .tracking-intro { font-size: 11px; line-height: 1.6 }
+.swatches button { color: #141416; border-radius: 2px }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--swatch) }
+.toggle-line { margin-block: 4px }
+.twiggy-overlay .settings .ant-segmented-item-label { font-size: 11px; padding-inline: 4px }
+.app .ant-splitter-bar-dragger::after { background-color: #6b6967 }
+
+/* Size the illustration against the chat panel, including during splitter drags. */
+.chat-panel { container-type: inline-size; position: relative; overflow: hidden; isolation: isolate }
+.chat-scroll {
+  display: flex; flex-direction: column;
+  background: radial-gradient(#ffffff0b .8px, transparent 1px) center/12px 12px;
+  mask-image: linear-gradient(black 96%, transparent);
+}
+.welcome {
+  flex: none; padding: 8px clamp(14px, 4cqw, 38px) 18px; max-width: 970px;
+  margin-block: auto;
+}
+.pixel-hero { position: relative; margin-inline: calc(-1 * clamp(14px, 4cqw, 38px)) }
+.pixel-stage {
+  --sprite-size: clamp(142px, min(24cqw, 23dvh), 196px);
+  position: relative; height: clamp(232px, 41dvh, 415px);
+  isolation: isolate; overflow: hidden; display: grid; place-items: center;
+}
+.letter-rings {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none; color: #ede8d9;
+  mask-image: radial-gradient(ellipse 66% 61%, black 24%, #000c 57%, transparent 84%);
+}
+.letter-rings .orbit {
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  width: calc(max(100%, 5 * var(--sprite-size) + 118px) * var(--diameter));
+  height: auto; aspect-ratio: 1; font-family: "Geist Mono Variable", monospace; font-weight: 500;
+  opacity: .62;
+}
+.letter-rings .orbit:nth-child(even) { opacity: .42 }
+.letter-rings .orbit:first-child { color: var(--accent); opacity: .9 }
+.letter-rings .orbit:nth-child(5) { opacity: .68 }
+.orbit { animation: pixel-orbit 80s linear infinite }
+@keyframes pixel-orbit { to { transform: rotate(1turn) } }
+.bowl-control {
+  position: relative; display: grid; place-items: center; gap: 10px; padding: 0;
+  background: none; border: 0; cursor: pointer; color: var(--accent); touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.pixel-stage:not(.mini) .bowl-control { width: 100%; height: 100%; align-content: center }
+.bowl-control:focus-visible { outline: 2px dashed var(--accent); outline-offset: -4px }
+.sprite { display: block; position: relative; width: var(--sprite-size); pointer-events: none }
+.noodle-bowl { width: 100%; display: block; overflow: visible; filter: drop-shadow(0 5px 0 #0a090a) }
+.noodle-bowl .eyes { transform-origin: center; transform-box: fill-box; animation: blink 4.5s steps(1) infinite }
+.noodle-bowl .happy-eyes { display: none }
+.noodle-bowl .steam { animation: steam 2.6s steps(6) infinite; opacity: .8 }
+.noodle-bowl .chopsticks { animation: noodles 3.6s steps(3) infinite }
+.sprite .pixel-icon {
+  position: absolute; width: 12%; height: auto; color: #ffe295;
+  animation: glint 3s steps(3) infinite; transition: translate .4s steps(5);
+}
+.sprite .pixel-icon:nth-of-type(2) { top: 26%; left: -4%; animation-delay: -.5s }
+.sprite .pixel-icon:nth-of-type(3) { top: 47%; right: -8%; width: 9%; animation-delay: -2.4s; color: #fff7e8 }
+.sprite .pixel-icon:nth-of-type(4) { top: 77%; left: -7%; width: 6%; animation-delay: -1s; color: #fff7e8 }
+.sprite .pixel-icon:nth-of-type(5) { top: 6%; left: 6%; width: 6%; animation-delay: -2.8s; color: #ff9469 }
+.sprite .pixel-icon:nth-of-type(6) { top: 85%; right: 2%; width: 8%; animation-delay: -1.4s }
+.sprite .pixel-icon:nth-of-type(7) { top: 25%; right: 2%; width: 7%; animation-delay: -1.8s; color: #ff9469 }
+.hold-label {
+  font: 650 11px/1.15 "Geist Mono Variable", monospace; color: #211d17;
+  padding: 5px 9px; background: var(--ink); letter-spacing: .055em; box-shadow: 0 3px #898681, 0 5px #0b0a0a;
+}
+.bowl-control:hover .hold-label, [data-energy="burst"] .hold-label { background: var(--accent); box-shadow: 0 3px #ae7348 }
+.bowl-control:active .hold-label { translate: 0 2px; box-shadow: 0 1px #ae7348 }
+[data-energy="burst"] .eyes { display: none }
+[data-energy="burst"] .happy-eyes { display: inline }
+[data-energy="burst"] .sprite .pixel-icon:nth-child(even) { translate: -40% -70% }
+[data-energy="burst"] .sprite .pixel-icon:nth-child(odd) { translate: 65% -45% }
+[data-energy="burst"] .sprite { animation: hop .55s steps(6) infinite }
+[data-energy="busy"] .sprite { animation: hop .95s steps(6) infinite }
+[data-energy="busy"] .mini-orbits, [data-energy="burst"] .mini-orbits { color: var(--accent) }
+@keyframes glint { 0%, 100% { transform: scale(1) } 50% { transform: scale(.48) } }
+@keyframes blink { 0%, 96%, 100% { transform: scaleY(1) } 97% { transform: scaleY(.22) } }
+@keyframes steam { 0% { opacity: 0; transform: translateY(2px) } 35% { opacity: .85 } 100% { opacity: 0; transform: translateY(-5px) } }
+@keyframes noodles { 0%,100% { transform: none } 50% { transform: translateY(-2px) } }
+@keyframes hop { 0%,100% { transform: none } 45% { transform: translateY(-7%) } }
+.motion-toggle {
+  display: grid; place-items: center; width: 33px; height: 33px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 2px; background: var(--panel); font-size: 14px; cursor: pointer;
+}
+.motion-toggle:hover { color: var(--accent); border-color: var(--accent) }
+.pixel-hero .motion-toggle { position: absolute; top: 8px; right: 15px }
+.pixel-question {
+  margin: -3px auto clamp(18px, 3.6dvh, 36px); text-align: center;
+  font: 600 clamp(28px, 6.6cqw, 61px)/1.03 var(--display); letter-spacing: -.045em;
+  text-wrap: balance; text-shadow: 0 4px #0a090c;
+}
+.pixel-question span { color: var(--accent) }
+.welcome .prompt-grid .ant-prompts-list { gap: clamp(7px, 1.8cqw, 16px)!important }
+.welcome .prompt-grid .ant-prompts-item {
+  border: 1px solid #49484c; border-radius: 3px!important; box-shadow: 3px 3px 0 #0c0c0f;
+  padding: clamp(9px, 1.6cqw, 16px)!important; gap: 10px!important; min-height: 80px;
+  background: var(--surface); transition: transform .13s, border-color .13s;
+}
+.welcome .prompt-grid .ant-prompts-item:hover { border-color: var(--accent); transform: translate(-1px,-2px); background: var(--soft) }
+.welcome .prompt-grid .ant-prompts-item:active { transform: translate(1px,2px); box-shadow: none }
+.welcome .prompt-grid .ant-prompts-label { font-size: clamp(12px, 1.75cqw, 14px)!important; letter-spacing: -.045em }
+.welcome .prompt-grid .ant-prompts-desc { font-size: clamp(10px, 1.4cqw, 12px)!important; margin-top: 3px }
+.prompt-icon { background: none; font-size: clamp(26px, 4.5cqw, 38px); width: 1em; height: 1em }
+.composer-row .ant-sender { background: #232326; border: 1px solid #646368; border-radius: 4px; box-shadow: 4px 4px 0 #0d0d0f }
+.composer-row .ant-sender:focus-within { border-color: var(--accent) }
+.composer-row .ant-sender::after { display: none }
+.composer-row .ant-sender .ant-btn { border-radius: 2px; color: var(--paper); background: var(--accent) }
+.composer-row .ant-sender .ant-btn:disabled { opacity: .63 }
+.composer-foot { margin-top: 13px; font-size: 11px }
+.composer-row { display: flex; align-items: center; gap: 10px }
+.composer-row .ant-sender { flex: 1; min-width: 0 }
+.pixel-stage.mini { --sprite-size: 50px; height: 78px; width: 78px; flex: none }
+.mini-orbits { position: absolute; inset: 3px; pointer-events: none; color: #a19c98 }
+.mini-orbits .orbit { position: absolute; inset: 0; border: 2px dotted; border-radius: 50%; opacity: .65; animation-duration: 28s }
+.mini-orbits .orbit:last-child { inset: 5px; border-width: 1px; border-style: dashed; animation-duration: 21s; animation-direction: reverse }
+.mini .bowl-control { width: 100%; height: 100% }
+.mini .bowl-control:focus-visible { outline-offset: -3px }
+.mini .noodle-bowl { filter: drop-shadow(0 2px #0a090a) }
+.conversation { font-size: 14px }
+.thread-title>span { color: var(--accent); font-size: 23px; border-radius: 2px }
+.composer-foot { position: relative }
+.composer-foot .motion-toggle { position: absolute; right: 0; top: -6px; width: 28px; height: 28px; font-size: 12px }
+/* Echo the bowl behind chat only while Genie works, when a reply arrives, or during a gesture. */
+.chat-panel > .letter-rings {
+  --sprite-size: 132px;
+  bottom: 98px; opacity: 0; transition: opacity .5s; overflow: hidden;
+}
+.chat-panel > .letter-rings .orbit { animation-play-state: paused; animation-duration: 18s!important }
+.chat-panel:has(.mini[data-energy="busy"]) > .letter-rings { opacity: .18 }
+.chat-panel:has(.mini[data-energy="burst"]) > .letter-rings { opacity: .52; transition-duration: .18s }
+.chat-panel:has(.mini:not([data-energy="idle"])) > .letter-rings .orbit { animation-play-state: running }
+.conversation .bubbles .ant-bubble-content { line-height: 1.65; border-radius: 3px; box-shadow: 3px 3px #0c0c0d }
+.conversation .bubbles .ant-bubble-start .ant-bubble-content { background: var(--surface); border-color: var(--border) }
+.conversation .bubbles .ant-bubble-end .ant-bubble-content { background: var(--soft); border: 1px solid color-mix(in srgb,var(--accent) 48%,var(--border)) }
+.conversation .bubbles .ant-bubble:last-child { animation: arrive .25s steps(5) }
+@keyframes arrive { from { opacity: .3; translate: 0 6px } to { opacity: 1; translate: 0 0 } }
+.final-card { border-color: color-mix(in srgb, var(--accent) 65%, var(--border)) }
+[data-motion="stop"] .orbit { animation-play-state: paused }
+[data-motion="stop"] :is(.sprite,.sprite *,.ant-bubble,.ant-prompts-item) { animation: none!important; transition: none!important }
+
+@container (max-width: 650px) {
+  .welcome .prompt-grid .ant-prompts-item { flex-direction: column; align-items: flex-start!important; gap: 6px!important }
+  .welcome .prompt-grid .ant-prompts-label { font-size: clamp(10px, 2.8cqw, 13px)!important }
+  .welcome .prompt-grid .ant-prompts-desc { font-size: clamp(9px, 2.3cqw, 11px)!important }
+  .composer textarea { font-size: 15px }
+  .pixel-stage.mini { --sprite-size: 38px; width: 56px; height: 62px }
+  .mini-orbits { inset: 6px 3px }
+  .composer-row { gap: 5px }
+}
+@container (max-width: 440px) {
+  .pixel-question { font-size: clamp(30px, 9cqw, 38px); max-width: 10em }
+  .composer-foot { font-size: 10px }
+  .welcome .prompt-grid .ant-prompts-item { padding: 8px 6px!important }
+  .welcome .prompt-grid .ant-prompts-desc { overflow-wrap: anywhere }
+  .composer textarea { font-size: 16px }
+}
+@media(max-width: 700px) {
+  .brand { font-size: 20px; gap: 5px; letter-spacing: -1px }
+  .brand-icon img { width: 25px; height: 25px }
+  .header-actions .sign-in { padding-inline: 9px }
+}
+@media(max-width: 395px) {
+  .site-header { padding-inline: 6px }
+  .header-actions,.header-brand { gap: 0 }
+  .header-actions .ant-btn { padding-inline: 5px; font-size: 12px }
+  .header-actions .ant-btn-icon-only,.header-brand .ant-btn-icon-only { width: 28px }
+  .brand { font-size: 18px }
+  .brand-icon { width: 23px; height: 23px }
+}
+@media(max-height: 690px) {
+  .pixel-stage:not(.mini) { height: 36dvh; min-height: 210px; --sprite-size: 137px }
+  .welcome { padding-block: 3px 11px }
+  .pixel-question { margin-bottom: 17px }
+}
+@media(prefers-reduced-motion: reduce) {
+  .pixel-stage *, .conversation .bubbles .ant-bubble { animation: none!important; transition: none!important }
+}

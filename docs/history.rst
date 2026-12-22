@@ -21,6 +21,26 @@ Web workspace
   used a disposable database. Verify the final public HTTPS proxy during
   the release rehearsal.
 
+Pixel mode in the web workspace
+--------------------------------
+
+- **Scope.** Made the pixel theme the only workspace appearance. Removed
+  the photo and old theme choices. ``readPreferences`` and ``WorkspaceSettings``
+  retain panel sizes, pixel accents and motion preferences. ``PixelGenie``,
+  ``NoodleBowl`` and ``LetterRings`` respond to gestures and chat events.
+  See :doc:`web` for the keyboard and pause controls.
+- **Verification.** All six frontend tests and the production build passed.
+  A narrow-screen check exposed an off-center ring. After correcting the
+  alignment, browser checks covered desktop and phone layouts, pointer and
+  keyboard play, pause, reload and chat replies. Playing with a simulated
+  ₹343 preview kept the draft intact. An explicit no left the cart unchanged.
+- **Limitations.** Local browser tests used a scripted model and a disposable
+  database. The system motion setting was not changed during testing.
+  Vite still warns about the main bundle size.
+- **Assistance.** Codex inspected the supplied visual reference, drew the
+  SVG artwork, implemented the theme, tested the interaction and updated
+  the guide.
+
 DOC-001 · Test planning
 -----------------------
 

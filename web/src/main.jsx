@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Badge, Button, Drawer, Modal, Splitter, Tooltip, theme } from 'antd';
 import { XProvider } from '@ant-design/x';
-import { ControlOutlined, EnvironmentOutlined, MenuOutlined, SettingOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { ControlOutlined } from '@ant-design/icons';
 import { AccountModal } from './Accounts.jsx';
 import { AccountMenu, Brand, ChatPanel, OrderPanel, Sidebar, WorkspaceSettings } from './Panels.jsx';
-import { accents, defaults, percentSizes, readPreferences } from './preferences.js';
+import { defaults, percentSizes, pixelAccents, readPreferences } from './preferences.js';
+import { PixelIcon } from './PixelArt.jsx';
 import { useTracking, useWorkspace } from './useWorkspace.js';
 
 /** Keep a browser media preference in sync without duplicating layout state. */
@@ -20,7 +21,7 @@ function useMedia(query) {
   return matches;
 }
 
-/** Assemble the three workspace panes. Drawer views reuse the same content on narrow screens. */
+/** Apply the pixel theme to every panel and Ant portal. Respect the system's reduced-motion preference. */
 export default function App() {
   const work = useWorkspace();
   const [preferences, setPreferences] = useState(() => readPreferences(localStorage));
@@ -32,11 +33,10 @@ export default function App() {
   const [dialog, setDialog] = useState(null);
   const [copied, setCopied] = useState(false);
   const narrow = useMedia('(max-width: 1040px)');
-  const systemDark = useMedia('(prefers-color-scheme: dark)');
-  const dark = preferences.appearance === 'dark' || preferences.appearance === 'system' && systemDark;
+  const reducedMotion = useMedia('(prefers-reduced-motion: reduce)');
   const usesDrawers = narrow || preferences.layout === 'focus';
   const tracking = useTracking(work.token, orderId, retryTracker, work.expire, work.chat.last?.order?.order_id);
-  const color = accents[preferences.accent];
+  const color = pixelAccents[preferences.pixelAccent];
 
   useEffect(() => {
     try { localStorage.setItem('twiggy.ui.v1', JSON.stringify(preferences)); } catch { /* In-memory settings work. */ }
@@ -106,31 +106,33 @@ export default function App() {
     onClear={clearConversation} onProfile={openProfile} onSettings={() => setDrawer('settings')}
     onConnect={() => { setDrawer(null); setCopied(false); setDialog('connect'); }} />;
   const chat = <ChatPanel work={work} draft={draft} setDraft={setDraft} onSend={send}
+    motion={preferences.pixelMotion && !reducedMotion} reducedMotion={reducedMotion}
+    toggleMotion={() => setPreferences(current => ({ ...current, pixelMotion: !current.pixelMotion }))}
     showSteps={preferences.showSteps} onTrack={openTracking} />;
   const order = <OrderPanel work={work} tracking={tracking} tab={tab} onTab={setTab}
     openAccount={openProfile} send={send} retry={() => setRetryTracker(n => n + 1)} />;
 
   return <XProvider theme={{
-    algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    algorithm: theme.darkAlgorithm,
     token: {
-      colorPrimary: color, borderRadius: 12,
-      colorText: dark ? '#e6ebe5' : '#23372e',
-      colorBgContainer: dark ? '#1e2923' : '#fffefa',
-      fontFamily: 'Inter, "Segoe UI", sans-serif',
+      colorPrimary: color, motion: !reducedMotion, borderRadius: 3,
+      colorText: '#f7f3e9', colorTextSecondary: '#c2c0bb', colorTextPlaceholder: '#a29f9b',
+      colorBgContainer: '#232326', colorBgElevated: '#202023', colorBorder: '#4a494b',
+      fontFamily: '"Geist Mono Variable", ui-monospace, monospace', colorTextLightSolid: '#181614',
     },
     components: { Splitter: { splitBarSize: 2, splitTriggerSize: 14 } },
   }}>
-    <div className="app" data-theme={dark ? 'dark' : 'light'} data-density={preferences.density}
+    <div className="app" data-density={preferences.density}
       data-layout={usesDrawers ? 'focus' : preferences.layout} style={{ '--accent': color }}>
       <header className="site-header">
         <div className="header-brand">
-          {usesDrawers && <Button type="text" aria-label="Open navigation" icon={<MenuOutlined />} onClick={() => setDrawer('nav')} />}
+          {usesDrawers && <Button type="text" aria-label="Open navigation" icon={<PixelIcon name="menu" />} onClick={() => setDrawer('nav')} />}
           <Brand />
         </div>
         <div className="header-actions">
-          <Button type="text" className="city-button" icon={<EnvironmentOutlined />} onClick={openProfile}>{work.profile?.city || 'Set location'}</Button>
-          <Tooltip title="Customize workspace"><Button type="text" aria-label="Customize workspace" icon={<SettingOutlined />} onClick={() => setDrawer('settings')} /></Tooltip>
-          <Button type="text" aria-label="Open cart" icon={<Badge size="small" count={work.cart?.item_count || 0}><ShoppingOutlined /></Badge>} onClick={()=>revealOrder()} />
+          <Button type="text" className="city-button" icon={<PixelIcon name="pin" />} onClick={openProfile}>{work.profile?.city || 'Set location'}</Button>
+          <Tooltip title="Customize workspace"><Button type="text" aria-label="Customize workspace" icon={<PixelIcon name="settings" />} onClick={() => setDrawer('settings')} /></Tooltip>
+          <Button type="text" aria-label="Open cart" icon={<Badge size="small" count={work.cart?.item_count || 0}><PixelIcon name="basket" /></Badge>} onClick={()=>revealOrder()} />
           <div className="header-rule" />
           {work.token ? <AccountMenu work={work} edit={openProfile} signOut={() => { setDraft(''); void work.logout(); }} /> :
             <Button className="sign-in" onClick={() => setDialog('login')}>Sign in</Button>}
@@ -161,11 +163,12 @@ export default function App() {
           </Splitter>}
       </div>
 
-      <Drawer rootClassName="twiggy-overlay" placement={drawer==='nav' ? 'left' : 'right'}
+      <Drawer rootClassName="twiggy-overlay"
+        rootStyle={{ '--accent': color }} placement={drawer==='nav' ? 'left' : 'right'}
         title={drawer==='settings' ? <><ControlOutlined /> Customize workspace</> : drawer==='nav' ? 'Workspace' : 'Order workspace'}
         size={drawer==='nav' ? 300 : 380} open={Boolean(drawer)} onClose={()=>setDrawer(null)}>
         {drawer === 'nav' ? sidebar : drawer === 'order' ? order :
-          drawer === 'settings' ? <WorkspaceSettings value={preferences} change={setPreferences} /> : null}
+          drawer === 'settings' ? <WorkspaceSettings value={preferences} change={setPreferences} reducedMotion={reducedMotion} /> : null}
       </Drawer>
 
       {['demo','signup','login','profile'].includes(dialog) && <AccountModal mode={dialog}

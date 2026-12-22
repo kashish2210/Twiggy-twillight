@@ -11,6 +11,8 @@
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
     "@ant-design/x": "2.10.0",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/pixelify-sans": "^5.3.1",
     "@modelcontextprotocol/sdk": "1.32.3",
     "antd": "6.7.4",
     "react": "^19.2.0",

@@ -29,7 +29,29 @@ test('workspace preferences restore deliberate collapses and discard malformed l
     appearance:'dark', accent:'unknown', showSteps:false, token:'never restored',
   }) };
   assert.deepEqual(readPreferences(storage), {
-    ...defaults, sizes:[0,70,30], stackedNav:[22,78], layout:'stacked', appearance:'dark', showSteps:false,
+    ...defaults, sizes:[0,70,30], stackedNav:[22,78], layout:'stacked', showSteps:false,
   });
   assert.deepEqual(percentSizes([0,750,250]), [0,75,25]);
+});
+
+test('paused animation, pixel accent and panel layout persist together', () => {
+  const prefs = { pixelAccent:'aqua', pixelMotion:false, layout:'focus', sizes:[18,82,0] };
+  const restored = readPreferences({getItem: key => key === 'twiggy.ui.v1' && JSON.stringify(prefs)});
+  assert.deepEqual(restored, { ...defaults, ...prefs });
+});
+
+test('new and returning users get the pixel palette regardless of old theme switches', () => {
+  const load = saved => readPreferences({getItem: () => JSON.stringify(saved)});
+  assert.equal(load({}).pixelAccent, 'apricot');
+  for (const appearance of ['light','dark','system']) {
+    const prefs = load({ appearance, pixel:false, accent:'plum', density:'compact', showSteps:false });
+    assert.deepEqual(prefs, { ...defaults, density:'compact', showSteps:false });
+    assert.equal('appearance' in prefs || 'pixel' in prefs || 'accent' in prefs, false);
+  }
+});
+
+test('invalid colors and blocked storage fall back to the default pixel settings', () => {
+  const load = saved => readPreferences({getItem: () => JSON.stringify(saved)});
+  assert.deepEqual(load({pixel:'false', pixelAccent:'url(example)', pixelMotion:1}), defaults);
+  assert.deepEqual(readPreferences({getItem: () => { throw Error('Storage blocked'); }}), defaults);
 });
