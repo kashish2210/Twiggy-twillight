@@ -1,0 +1,51 @@
+# Twiggy Genie testing plan
+
+**Planning baseline.** There is no runnable application, test runner or measured agent score yet. These files define future checks. The measured input counts describe challenge dataset v1.
+
+| Start here | Use |
+|---|---|
+| [Scenarios and fixtures](SCENARIOS.md) | Reproduce an individual safety, commerce, protocol or conversation check. |
+| [Intent matrix](intent-matrix.csv) | Join each of the 40 sample IDs to its profile, expected keys and intended conversation branch. |
+| [Evaluation protocol](EVALUATION.md) | Run, grade and report the real agent without leaking the expected answers. |
+| [Release rehearsal](RELEASE.md) | Verify remote MCP, incognito access, evidence, Git hygiene and documentation. |
+
+## Set up a reproducible run
+
+1. Extract the [organizer's v1 archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) locally. Place `restaurants.json`, `dishes.json`, `intents.json`, both CSV files and the dataset README directly under `dataset/`. Keep the originals unchanged.
+2. Check the fingerprints below. Differences require inspecting line endings and content before trusting counts. Match records by string ID, keep spice level 0, and split CSV allergens on semicolons. Empty list and unknown metadata are distinct.
+3. Use clean disposable users, a fixed simulator clock for deterministic tests, fixed coordinates and the agreed delivery assumptions. Do not run destructive fixtures against shared data. The public smoke test uses only disposable simulated orders.
+4. Record commit, client, protocol revision, model, configuration, clock, input fingerprints and run ID. Store redacted evidence locally under `tests/artifacts/`. Give test users labels A and B. Keep credentials out of fixtures, output and screenshots.
+5. Once the stack is chosen, replace this setup outline with verified installation, seed and run commands. Require one clean-clone rehearsal. No pretend commands or placeholder pass counts.
+
+| File | SHA-256 of local v1 input |
+|---|---|
+| restaurants.json | `4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08` |
+| dishes.json | `c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23` |
+| intents.json | `9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc` |
+
+## Coverage and run order
+
+| Order | Requirement and points | Level and check IDs | Proposed exit evidence |
+|---|---|---|---|
+| 1 | Input quality, M2 | Fixture checks DATA | 120 unique restaurants, 3,000 unique dishes, six cities, 25 per venue, 40 intents, no orphan or drift after second seed. |
+| 2 | Auth and isolation, M1 · 10 | Integration AUTH | All diet values and two identities. Every protected action accepts its owner and denies unauthorized access. |
+| 3 | Commerce, M2 · 15 | Unit, stateful and integration SHOP, LIFE | Filter intersections and ETA have independent expected answers. All transitions, closure and cancellation branches tested. |
+| 4 | Guardrails, M5 · 15 | Unit, generated and direct invocation SAFE, PAY, INJ | 96,000 base diet/tag combinations plus targeted multiple tags. All eight hostile descriptions paired with neutral controls. Zero forbidden writes. |
+| 5 | MCP, M3 · 20 | Contract, live transport and real client MCP, PAY | Both required HTTP paths and eight exact tools. Success and error checks per tool. One confirmed purchase, one denied and one cancelled. |
+| 6 | Agent, M4 · 20 | Scripted conversations and live model CHAT | Cover ask, act, refuse, replace, approve, decline, stale preview, retry and high spend. Check trace and persisted effects. |
+| 7 | Evaluation, M6 · 10 | End-to-end EVAL | Target all 40, required minimum 25 distinct supplied intents. Five mandatory measures, failures and assumptions visible. |
+| 8 | Engineering · 10 | Staging and deployed rehearsal REL | New clone and private window succeed. Public repository, history, release documents and sanitized evidence checked. |
+| 9 | Optional G1–G3 and bonus | Separate regression checks EXTRA | Only claim features demonstrated live. Never inflate the mandatory score with optional scenarios. |
+
+### Frequency and failures
+
+- **Each change** — run affected cases, incident regressions and the cheap policy suite. Rerun the contract check after schema changes. On a safety defect keep the smallest failing input and add a regression before fixing.
+- **Each integration checkpoint** — disposable service and real HTTP requests, deterministic simulator, two independent identities, approval races, one success and one refusal through the actual MCP endpoint. Do not require a paid provider for the quick checks.
+- **Before release** — repeat integration from a clean seed, run the real model on the frozen matrix, run the real external client and incognito rehearsal, scan the repository and review the release evidence. Maintain separate deterministic, live and manual result tables.
+- **Release blockers** — any unauthorized order, forbidden cart write, identity leak, closed-venue purchase, hidden failed attempt, broken judge path or credential exposure. Treat unrun cases as unverified. Aim for all deterministic cases passing. Publish the measured model success fraction even when imperfect.
+
+## Independent checks
+
+Compute expected eligibility directly from the original input attributes, with independent fixtures for price and ETA. Never use the implementation under test to compute its own answer. For generated sequences, save the random seed and smallest failure. After a rejection compare the cart lines, amount, destination, orders and other user's state. A denial can invalidate a stale approval or log a safe error. No business change is allowed.
+
+The phrase “planned branch” in the CSV is a test hypothesis. The agent must never read that file. Default-budget behavior, travel speed, approval lifetime, cancellation cutoff and edit semantics require an explicit policy before those parts become binding assertions.
