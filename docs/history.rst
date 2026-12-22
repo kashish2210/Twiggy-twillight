@@ -286,3 +286,17 @@ DOC-013 · Genie's conversation rules (step 11)
   per user yet, so the OpenRouter key needs a credit limit.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-014 · Settings setup command
+--------------------------------
+
+- **Scope.** Added :func:`twiggy.setup.main` at the owner's request, so that a new
+  developer creates ``.env`` with :doc:`one command <environment>`.
+- **Verification.** On Windows with Python 3.14.6, the seven new tests passed. They
+  cover a new file, an existing file, a skipped key, bad pastes, stopping, a failed
+  write, and ``uv run --env-file`` reading the result. All keys were invented and no
+  real ``.env`` was read. The manual build passed.
+- **Limitations.** The hidden paste was tested with a stand-in for the keyboard, not
+  by hand in a terminal.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

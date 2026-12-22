@@ -27,11 +27,14 @@ Install [uv](https://docs.astral.sh/uv/), then start the service on port 8000.
 
 ```console
 uv sync
-uv run uvicorn twiggy.api:create_app --factory --port 8000
+uv run python -m twiggy.setup
+uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000
 uv run python -m unittest discover tests -v
 ```
 
 It supports sign-up, login, logout, profiles and `POST /api/eval/token`. See the [accounts guide](docs/accounts.rst) for requests and security choices.
+
+The [setup command](docs/environment.rst) asks for your API keys, fills in the other settings and writes `.env`, which Git ignores. You can skip a key and add it later.
 
 AI assistants connect to `/mcp` with the token from `POST /api/eval/token`. All eight tools work. `search_restaurants` finds open restaurants whose dishes match every filter, with [estimated delivery times](docs/discovery.rst). `add_to_cart` and `view_cart` keep a [safe cart](docs/cart.rst) for each user. `preview_order` shows the exact order and returns a [short-lived confirmation ID](docs/approval.rst), and `place_order` uses that ID to [place one simulated order](docs/orders.rst). `track_order` and `cancel_order` [follow or stop it](docs/tracking.rst). `get_menu` lists a menu and marks each dish as allowed or blocked for that user by the [diet and allergen rules](docs/eligibility.rst). The [MCP guide](docs/mcp.rst) has a client configuration, and an [outside check](docs/outside.rst) tests any running server.
 

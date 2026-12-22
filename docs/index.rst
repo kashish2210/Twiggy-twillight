@@ -9,6 +9,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    :maxdepth: 2
 
    quickstart
+   environment
    dataexplo
    api
    seed

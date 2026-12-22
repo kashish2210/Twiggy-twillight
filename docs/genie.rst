@@ -14,8 +14,8 @@ request. The code decides everything about ordering.
 Set up
 ------
 
-Copy ``.env.example`` to ``.env`` and add an OpenRouter key. Every message may cost
-money, so give the key a low credit limit. Git ignores ``.env``.
+Run ``uv run python -m twiggy.setup`` and paste an OpenRouter key when it asks. Every
+message may cost money, so give the key a low credit limit. See :doc:`environment`.
 
 .. code-block:: console
 
