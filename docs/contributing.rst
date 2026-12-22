@@ -66,8 +66,9 @@ example generator.
 ----------------------------------
 
 Add each public Python example function to ``api.rst`` using
-``.. autofunction::``. The build checks coverage for ``examples/catalogue.py``.
-For a new source module add the corresponding reference and coverage check.
+``.. autofunction::``. For an application module add a page like :doc:`seed` and
+list the module in ``REFERENCES`` in ``build_docs.py``. The build then fails when
+a public function lacks a reference entry or example.
 Only import modules safe to load offline. Cross-link the function from a
 worked tutorial. Register new pages in ``index.rst`` and the navigation.
 

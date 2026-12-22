@@ -10,21 +10,32 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "examples"))
+sys.path.insert(0, str(ROOT.parent))
 import catalogue
+from twiggy import seed
+
+# Each documented module and the page holding its reference.
+REFERENCES = ((catalogue, "api.rst"), (seed, "seed.rst"))
+
+
+def verify_module(module, page):
+    """Require a reference entry and a passing example for each public function."""
+    entries = (ROOT / page).read_text(encoding="utf-8").splitlines()
+    for name, func in inspect.getmembers(module, inspect.isfunction):
+        if name.startswith("_") or func.__module__ != module.__name__:
+            continue
+        doc = inspect.getdoc(func) or ""
+        if f".. autofunction:: {name}" not in entries or ">>>" not in doc:
+            raise ValueError(f"Missing reference or example for {name}")
+    result = doctest.testmod(module)
+    if result.failed or result.attempted == 0:
+        raise ValueError(f"Docstring checks failed for {module.__name__}")
+    return result.attempted
 
 
 def verify_examples(rows):
     """Check example coverage, catalogue relationships and the public notebook."""
-    api = (ROOT / "api.rst").read_text(encoding="utf-8")
-    for name, func in inspect.getmembers(catalogue, inspect.isfunction):
-        if name.startswith("_") or func.__module__ != catalogue.__name__:
-            continue
-        doc = inspect.getdoc(func) or ""
-        if f".. autofunction:: {name}" not in api or ">>>" not in doc:
-            raise ValueError(f"Missing reference or example for {name}")
-    result = doctest.testmod(catalogue)
-    if result.failed or result.attempted == 0:
-        raise ValueError("Example docstring checks failed")
+    attempted = sum(verify_module(module, page) for module, page in REFERENCES)
     if len(rows) != 144 or len({r["id"] for r in rows}) != 144:
         raise ValueError("Expected 144 distinct examples")
     for row in rows:
@@ -39,7 +50,7 @@ def verify_examples(rows):
         "EX-002", "EX-004", "EX-008", "EX-009", "EX-011", "EX-016", "EX-019", "EX-021"
     ]:
         raise ValueError("Notebook result changed. Review the tutorial and explorer.")
-    print(f"Verified {result.attempted} docstring examples and the notebook.")
+    print(f"Verified {attempted} docstring examples and the notebook.")
 
 
 def export_menu(rows):

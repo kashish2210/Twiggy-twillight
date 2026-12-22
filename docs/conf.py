@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "examples"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from catalogue import CITIES, sample_menu
 
 project = "Twiggy Genie"
@@ -14,6 +15,8 @@ napoleon_google_docstring = False
 # Render descriptive NumPy parameter types as text, including the word "optional".
 napoleon_use_param = False
 nitpicky = True
+# Standard-library types cannot be linked from an offline build.
+nitpick_ignore = [("py:class", "sqlite3.Connection"), ("py:exc", "sqlite3.Error")]
 exclude_patterns = ["_build", "_generated"]
 templates_path = ["_templates"]
 html_theme = "basic"

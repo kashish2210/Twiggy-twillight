@@ -10,4 +10,15 @@ Open the [menu explorer](http://127.0.0.1:8846/). Select **Try example**, then e
 
 The documentation build runs the notebook and checks the function examples. Document each function alongside its implementation, follow the [authoring guide](docs/contributing.rst), and record changes in the [documentation and AI-use log](docs/history.rst).
 
-The ordering service is in planning. The [ordering contract](docs/tools.rst) and [test plan](tests/README.md) describe its expected behavior.
+## Seed the catalogue
+
+Place the challenge files in `dataset/` as described in the [test plan](tests/README.md), then create the local database. Python 3.14 is enough.
+
+```console
+python -m twiggy.seed --dataset dataset --database twiggy.db
+python -m unittest tests.test_seed -v
+```
+
+The [seed guide](docs/seed.rst) lists the checks that reject an unsafe or incomplete catalogue.
+
+The ordering service itself is in planning. The [ordering contract](docs/tools.rst) and [test plan](tests/README.md) describe its expected behavior.

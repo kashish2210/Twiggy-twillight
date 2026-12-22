@@ -1,6 +1,6 @@
 # Scenario catalogue
 
-All cases are planned. Use test-only users and simulated orders. A proposal below is a reproducible assumption pending agreement. The two required paths, tool spellings, profile vocabulary, order progression and safety requirements come from the challenge.
+DATA-01 to DATA-04 are automated in [test_seed.py](test_seed.py). All other cases are planned. Use test-only users and simulated orders. A proposal below is a reproducible assumption pending agreement. The two required paths, tool spellings, profile vocabulary, order progression and safety requirements come from the challenge.
 
 ## DATA · data contract
 

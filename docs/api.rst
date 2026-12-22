@@ -4,7 +4,8 @@ Function reference
 The runnable examples live in :download:`catalogue.py <examples/catalogue.py>`.
 The build reads these signatures, parameters and examples directly from the
 source. These functions describe the documentation dataset only. See
-:doc:`tools` for the planned public interfaces.
+:doc:`seed` for the application importer and :doc:`tools` for the planned
+public interfaces.
 
 .. currentmodule:: catalogue
 

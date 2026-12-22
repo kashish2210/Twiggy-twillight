@@ -1,6 +1,6 @@
 # Twiggy Genie testing plan
 
-**Planning baseline.** There is no runnable application, test runner or measured agent score yet. These files define future checks. The measured input counts describe challenge dataset v1.
+**Current state.** Only the seed checks DATA-01 to DATA-04 are automated, in [test_seed.py](test_seed.py). Run them with `python -m unittest tests.test_seed -v`. There is no ordering service or measured agent score yet. The other files define future checks. The measured input counts describe challenge dataset v1.
 
 | Start here | Use |
 |---|---|

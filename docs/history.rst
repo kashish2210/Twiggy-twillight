@@ -30,3 +30,24 @@ DOC-002 · Interactive example manual
 - **Assistance.** Codex reviewed the Stingray sources, authored the example
   data, documentation and build checks. No live restaurant data, user identity
   or ordering service is involved. Owner review remains open.
+
+DOC-003 · Catalogue import (step 01)
+------------------------------------
+
+- **Scope.** Added :func:`twiggy.seed.load_catalogue`,
+  :func:`twiggy.seed.validate_catalogue`, :func:`twiggy.seed.open_database`,
+  :func:`twiggy.seed.seed_catalogue` and the seed command, with a
+  :doc:`guide and reference <seed>`. The docs build now requires a reference
+  entry and a passing example for each public function in this module.
+- **Verification.** On Windows with Python 3.14.6, 13 tests covering DATA-01 to
+  DATA-04 passed with none skipped. The first real import inserted 120
+  restaurants and 3,000 dishes. The second left all rows unchanged. Four
+  deliberately weakened copies of the importer (no rollback, unknown allergens
+  accepted, spice zero rejected, repeated JSON keys accepted) each failed the
+  tests. The first docs build stopped on three unresolved links to
+  standard-library types, now listed explicitly in ``conf.py``. The rebuilt
+  manual passed 31 docstring examples and 46 Sphinx doctests.
+- **Limitations.** SQLite is used for this step. The application stack is not
+  yet agreed. No account, search, cart, order, MCP or model behavior exists.
+- **Assistance.** Claude Code wrote the importer, tests and documentation.
+  Owner review remains open.

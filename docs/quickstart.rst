@@ -41,5 +41,5 @@ What is available
 -----------------
 
 The explorer, downloadable data and two :doc:`example functions <api>` work
-without accounts or API keys. The ordering service, authentication and live
-assistant are planned. A working documentation build tests only this manual.
+without accounts or API keys. The :doc:`catalogue importer <seed>` is
+implemented. The ordering service, authentication and live assistant are planned. A working documentation build tests only this manual.
