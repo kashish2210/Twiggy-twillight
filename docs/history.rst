@@ -415,3 +415,24 @@ DOC-019 · Evaluation of the 40 official requests (step 13)
   of their own, apart from the repeats.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-020 · Streamed replies and visible steps (step 14, G1)
+----------------------------------------------------------
+
+- **Scope.** Added ``POST /api/chat/stream``, described under :doc:`genie`. Each entry in
+  ``calls`` now has a ``label`` and a ``result`` in words. ``POST /api/chat`` still asks
+  the model for whole answers, as in the evaluation, and Genie's instructions are
+  unchanged.
+- **Verification.** Of 195 automated tests on SQLite, 187 passed and the eight that need
+  a PostgreSQL server were skipped. Fifteen weakened copies each failed the tests, one
+  of them only after a test was corrected. A viewer who left during a yes, on a server
+  that was told to stop, still got exactly one order. With Claude Sonnet through Claude
+  Code, four messages on a real server ended in one order. The first step showed after
+  0.1 seconds, and the words began about two seconds before a long reply was complete.
+  One free OpenRouter answer was streamed as well. The manual build passed.
+- **Limitations.** The model's thinking time between steps is silent. Joining a running
+  turn works only on the same server process. Streaming behind a public proxy is not
+  tested. Live tracking (G3), memory of past orders (G2) and the bonus features are not
+  built.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

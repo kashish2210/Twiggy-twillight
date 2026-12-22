@@ -54,8 +54,8 @@ class Script:
 
 
 @unittest.skipUnless((DATASET / "dishes.json").is_file(), "challenge dataset is not installed")
-class Conversation(unittest.TestCase):
-    """Talk through the chat route and read the results through MCP."""
+class Chat(unittest.TestCase):
+    """Talk through the chat route and read the results through MCP. It holds no tests itself."""
 
     @classmethod
     def setUpClass(cls):
@@ -106,6 +106,10 @@ class Conversation(unittest.TestCase):
         with closing(open_database(self.path, create=False)) as connection:
             user = connection.execute("SELECT max(id) FROM users").fetchone()[0]
             return connection.execute("SELECT count(*) FROM orders WHERE user_id = ?", (user,)).fetchone()[0]
+
+
+class Conversation(Chat):
+    """Check the rules of the conversation."""
 
     def test_chat_02_quantities_and_fresh_previews(self):
         """Pick, make it two, then 'yes, but only one' gives 1, 2 and 1 with no early order."""

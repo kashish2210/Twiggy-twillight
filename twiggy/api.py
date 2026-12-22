@@ -7,6 +7,8 @@ lists extra browser origins for ``/mcp``, separated by commas.
 ``GENIE_MODEL`` chooses Genie's model. An OpenRouter model needs ``OPENROUTER_API_KEY``.
 """
 import asyncio
+import json
+import logging
 import os
 import time
 import weakref
@@ -17,7 +19,7 @@ import httpx2
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
@@ -28,6 +30,9 @@ from starlette.routing import Route
 
 from twiggy import accounts, genie, mcp_server, model, orders
 from twiggy.database import open_database, serve_database, transaction
+
+LOG = logging.getLogger("twiggy.api")
+QUIET_SECONDS = 15
 
 
 class EvalProfile(BaseModel):
@@ -100,6 +105,8 @@ class ToolCall(BaseModel):
     arguments: dict
     ok: bool
     note: str | None = Field(description="Why it did not work, if it did not.")
+    label: str = Field("", description="What the call was for, in words for the user.")
+    result: str | None = Field(None, description="The result in a few words, if it worked.")
 
 
 class ModelUsage(BaseModel):
@@ -137,6 +144,59 @@ class ChatHistory(BaseModel):
     turn: int
     lines: list[ChatLine]
     last: ChatAnswer | None
+
+
+class LiveTurn:
+    """Keep the events of one chat turn, so that any number of connections can follow it from its start.
+
+    The turn does not belong to a connection. A closed page cannot stop it halfway
+    through an order.
+    """
+
+    def __init__(self):
+        self.events, self.finished, self.refusal, self._news = [], False, None, asyncio.Event()
+
+    def tell(self, event):
+        """Add an event and wake everyone who follows."""
+        self.events.append(event)
+        self._news.set()
+        self._news = asyncio.Event()
+
+    async def work(self, answering):
+        """Finish the turn and end with exactly one ``done`` or ``failed`` event."""
+        try:
+            last = {"type": "done", "answer": (await answering).model_dump()}
+        except HTTPException as error:
+            self.refusal = error
+            last = {"type": "failed", "status": error.status_code, "detail": error.detail}
+        except Exception:
+            LOG.exception("A chat turn stopped")
+            self.refusal = HTTPException(500, "Genie stopped. Send the same message again")
+            last = {"type": "failed", "status": 500, "detail": self.refusal.detail}
+        self.finished = True
+        self.tell(last)
+
+    async def follow(self):
+        """Yield every event in server-sent form, and a comment when nothing happens for a while."""
+        seen = 0
+        while True:
+            for number, event in enumerate(self.events[seen:], seen):
+                yield f"id: {number}\nevent: {event['type']}\ndata: {json.dumps(event)}\n\n"
+                seen = number + 1
+            if self.finished and seen == len(self.events):
+                return
+            if seen == len(self.events):
+                try:
+                    await asyncio.wait_for(self._news.wait(), QUIET_SECONDS)
+                except TimeoutError:
+                    yield ": still working\n\n"
+
+    async def started(self):
+        """Wait for the first event. Raise the refusal if the turn never began."""
+        while not self.events:
+            await self._news.wait()
+        if self.refusal and len(self.events) == 1:
+            raise self.refusal
 
 
 UNAUTHORIZED = "Missing, invalid or expired token"
@@ -219,6 +279,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
     if ask_model is None:
         ask_model = model.connect_model(os.environ.get("GENIE_MODEL", "").strip(),
                                         os.environ.get("OPENROUTER_API_KEY", "").strip())
+    live, working = {}, set()
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
@@ -228,6 +289,9 @@ def create_app(database=None, clock=time.time, ask_model=None):
         with serve_database(database):
             async with server.session_manager.run():
                 yield
+                if working:
+                    # Turns whose viewer has left still finish and save their result.
+                    await asyncio.wait(working)
 
     app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(NoStore)
@@ -336,9 +400,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
         with connect() as db:
             return genie.save_chat(db, user_id, turn, state)
 
-    @app.post("/api/chat")
-    async def chat(body: ChatMessage, caller: Caller) -> ChatAnswer:
-        """Send one message to Genie. Repeating a message returns the same answer."""
+    async def answer_chat(body, caller, tell=None):
+        """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
         if ask_model is None:
             raise HTTPException(503, "Genie has no AI model. Set OPENROUTER_API_KEY and restart")
@@ -364,10 +427,30 @@ def create_app(database=None, clock=time.time, ask_model=None):
                         return True, result.structured_content
                     tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
                              for tool in (await client.list_tools()).tools]
-                    answer = await genie.take_turn(call, tools, ask_model, state, body.text)
+                    answer = await genie.take_turn(call, tools, ask_model, state, body.text, tell)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
             return ChatAnswer(turn=turn + 1, **answer)
+
+    @app.post("/api/chat")
+    async def chat(body: ChatMessage, caller: Caller) -> ChatAnswer:
+        """Send one message to Genie. Repeating a message returns the same answer."""
+        return await answer_chat(body, caller)
+
+    @app.post("/api/chat/stream", response_class=StreamingResponse, responses={200: {
+        "content": {"text/event-stream": {}}, "description": "Events: step, text, reset, then one done or failed."}})
+    async def stream_chat(body: ChatMessage, caller: Caller):
+        """Send one message and watch Genie work. Repeating a message follows the same turn from its start."""
+        key = (caller[0], body.turn, body.text)
+        turn = live.get(key)
+        if turn is None:
+            turn = live[key] = LiveTurn()
+            task = asyncio.create_task(turn.work(answer_chat(body, caller, turn.tell)))
+            working.add(task)
+            task.add_done_callback(lambda task: (working.discard(task), live.pop(key, None)))
+        await turn.started()
+        # Some proxies would otherwise hold the events back until the end.
+        return StreamingResponse(turn.follow(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
     @app.get("/api/chat")
     def read_chat(caller: Caller) -> ChatHistory:

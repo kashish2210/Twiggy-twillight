@@ -64,6 +64,9 @@ Endpoints
    * - ``POST /api/chat``
      - Yes
      - 200 with an answer from :doc:`Genie <genie>`.
+   * - ``POST /api/chat/stream``
+     - Yes
+     - Send the same message and watch Genie work. See :doc:`genie`.
    * - ``GET /api/chat``
      - Yes
      - 200 with the caller's conversation.

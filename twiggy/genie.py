@@ -28,6 +28,12 @@ YES = frozenset((
 NO = frozenset(("no", "nope", "no thanks", "no thank you", "nahi", "nahin", "dont", "do not", "not now", "stop"))
 CLAIM = re.compile(r"\border\b[^.!?]{0,30}\b(placed|confirmed|on its way)\b|\b(placed|confirmed)\b[^.!?]{0,20}\border\b"
                    r"|\bi(?:'ve|’ve| have)? ordered\b", re.IGNORECASE)
+# A sentence with one of these words may claim an order, so it is shown only once it is complete and checked.
+CLAIM_WORD = re.compile(r"\b(order|ordered|placed|confirmed)\b", re.IGNORECASE)
+STEPS = {"search_restaurants": "Searching for dishes", "get_menu": "Reading a menu", "add_to_cart": "Updating your cart",
+         "view_cart": "Checking your cart", "preview_order": "Preparing the order for your approval",
+         "place_order": "Placing the order you approved", "track_order": "Checking your order",
+         "cancel_order": "Cancelling your order"}
 PROMPT = """You are Genie, the ordering assistant of Twiggy, a food delivery service in six Indian cities.
 
 Facts come only from the tools. Search before you name a dish, price, restaurant or time, and never invent one.
@@ -131,11 +137,75 @@ def _shorten(tool, data):
     return {key: value for key, value in data.items() if key not in ("confirmation_id", "deliver_to")}
 
 
+def _count(number, thing):
+    """Write a number with its noun."""
+    return f"{number} {thing}{'' if number == 1 else 'es' if thing.endswith('sh') else 's'}"
+
+
+def _label(tool, arguments):
+    """Describe a tool call for the user, from the arguments that were really sent."""
+    details = []
+    for field, wording in (("dish_name", "“{}”"), ("cuisine", "{}"), ("restaurant_name", "at {}"), ("diet", "{}"),
+                           ("max_price", "up to ₹{}"), ("min_spice", "spice {} or more"), ("max_spice", "spice {} or less"),
+                           ("min_rating", "rated {} or more"), ("max_eta_minutes", "within {} minutes")):
+        if tool == "search_restaurants" and arguments.get(field) is not None:
+            details.append(wording.format(_name(str(arguments[field]))))
+    tags = arguments.get("exclude_allergens")
+    if tool == "search_restaurants" and tags and isinstance(tags, list):
+        details.append("without " + _name(", ".join(str(tag).replace("_", " ") for tag in tags)))
+    return STEPS.get(tool, "Using a tool") + (f": {', '.join(details)}" if details else "")
+
+
+def _outcome(tool, data):
+    """Sum up a tool result in a few words, without an address or a confirmation ID."""
+    if tool == "search_restaurants":
+        return f"{_count(data['total_dishes'], 'dish')} at {_count(data['total_restaurants'], 'open restaurant')}"
+    if tool == "get_menu":
+        return f"{sum(dish['allowed'] for dish in data['dishes'])} of {_count(len(data['dishes']), 'dish')} suit you"
+    if tool in ("view_cart", "add_to_cart", "preview_order"):
+        return f"{_count(data['item_count'], 'item')}, {_money(data['total'])}" if data["lines"] else "Your cart is empty"
+    if tool == "place_order":
+        return f"Order {data['order']['order_id']} is placed" if data["placed"] else "Nothing is ordered yet"
+    return f"Order {data['order_id']}: {data['status']}"
+
+
+class _Draft:
+    """Pass on a reply while the model writes it, but never a claim that something was ordered."""
+
+    def __init__(self, tell):
+        self.tell, self.text, self.shown = tell, "", 0
+
+    def hear(self, piece):
+        """Take the next piece. None means that the model started again."""
+        if piece is None:
+            self.drop()
+            return
+        self.text += piece
+        if CLAIM.search(self.text):
+            return
+        # Hold back an unfinished word, and an unfinished sentence from the first word that may lead to a claim.
+        sentence = max((match.end() for match in re.finditer(r"[.!?](?=\s)|\n", self.text)), default=0)
+        word = CLAIM_WORD.search(self.text, sentence)
+        safe = word.start() if word else max(sentence, *(match.end() for match in re.finditer(r"\s", self.text)), 0)
+        if safe > self.shown:
+            self.tell({"type": "text", "text": self.text[self.shown:safe]})
+            self.shown = safe
+
+    def drop(self):
+        """Ask the viewer to forget the text so far."""
+        if self.shown:
+            self.tell({"type": "reset"})
+        self.text, self.shown = "", 0
+
+
 class _Turn:
     """Work on one user message."""
 
-    def __init__(self, call, tools, model, state, text):
+    def __init__(self, call, tools, model, state, text, tell):
         self.call_tool, self.model, self.state, self.text = call, model, state, text
+        self.watched = tell is not None
+        self.tell = tell or (lambda event: None)
+        self.draft = _Draft(self.tell)
         self.tools = [tool for tool in tools if tool["name"] != "place_order"]
         self.trace, self.added = [], set()
         self.usage = {"model_calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0}
@@ -143,17 +213,31 @@ class _Turn:
     async def call(self, tool, arguments=None):
         """Call one MCP tool and record it without secrets."""
         arguments = arguments or {}
-        entry = {"tool": tool, "arguments": {key: value for key, value in arguments.items()
-                                             if key != "confirmation_id"}, "ok": False, "note": None}
-        self.trace.append(entry)
+        entry = self.begin(tool, {key: value for key, value in arguments.items() if key != "confirmation_id"})
+        self.step(entry, "running")
         try:
             entry["ok"], answer = await self.call_tool(tool, arguments)
         except Exception:
             entry["note"] = "No answer. The result is unknown"
+            self.step(entry, "failed")
             raise
-        if not entry["ok"]:
+        if entry["ok"]:
+            entry["result"] = _outcome(tool, answer)
+        else:
             entry["note"] = answer
+        self.step(entry, "done" if entry["ok"] else "refused")
         return entry["ok"], answer
+
+    def begin(self, tool, arguments, note=None):
+        """Add one call to the trace."""
+        self.trace.append({"tool": tool, "arguments": arguments, "ok": False, "note": note,
+                           "label": _label(tool, arguments), "result": None})
+        return self.trace[-1]
+
+    def step(self, entry, state):
+        """Tell the viewer how a call is going."""
+        self.tell({"type": "step", "number": next(n for n, seen in enumerate(self.trace, 1) if seen is entry), "state": state,
+                   **{key: entry[key] for key in ("tool", "label", "result", "note")}})
 
     def answer(self, reply, kind="answer", **facts):
         """Build the public answer for this turn."""
@@ -230,7 +314,7 @@ class _Turn:
 
         def blocked(reason):
             """Record a call that never reached the server."""
-            self.trace.append({"tool": name, "arguments": {}, "ok": False, "note": f"Blocked. {reason}"})
+            self.step(self.begin(name, {}, f"Blocked. {reason}"), "refused")
             return False, reason
         if name == "place_order":
             return blocked("Only the user can approve an order. Call preview_order and the app will ask them")
@@ -268,10 +352,13 @@ class _Turn:
             # A lost or unreported call may still be billed. Its use stays unknown and is never counted as zero.
             before = {field: self.usage[field] for field in ("prompt_tokens", "completion_tokens", "cost")}
             self.usage.update(dict.fromkeys(before))
+            self.draft = _Draft(self.tell)
+            watch = (self.draft.hear,) if self.watched and getattr(self.model, "streams", False) else ()
             try:
-                message, usage = await self.model(messages, self.tools)
+                message, usage = await self.model(messages, self.tools, *watch)
             except ModelError as error:
                 LOG.warning("Model call failed. %s", error)
+                self.draft.drop()
                 if not error.retry:
                     self.usage.update(before)
                 if attempt or not error.retry:
@@ -297,7 +384,10 @@ class _Turn:
             requests = message.get("tool_calls") or []
             for target in (messages, spoken):
                 target.append({"role": "assistant", **message})
-            if not requests:
+            if requests:
+                # Words before a tool call are not the reply.
+                self.draft.drop()
+            else:
                 if not (message.get("content") or "").strip():
                     raise ModelError("The model sent an empty answer")
                 spoken.pop()
@@ -345,7 +435,7 @@ class _Turn:
         return self.answer(f"Sorry, I could not finish that. Nothing was ordered. {now}", "error")
 
 
-async def take_turn(call, tools, model, state, text):
+async def take_turn(call, tools, model, state, text, tell=None):
     """Answer one user message and update the conversation.
 
     Parameters
@@ -358,11 +448,16 @@ async def take_turn(call, tools, model, state, text):
         MCP tools with ``name``, ``description`` and ``parameters``.
     model : callable
         ``await model(messages, tools)`` returns an assistant message and its
-        usage, or raises :class:`ModelError`.
+        usage, or raises :class:`ModelError`. If it has a true ``streams``
+        attribute, it also gets a function for each new piece of text, or None
+        when it starts the text again.
     state : dict
         Value from :func:`new_chat` or an earlier turn. It is changed in place.
     text : str
         The user's message, answering the last reply in ``state``.
+    tell : callable, optional
+        Receives progress as it happens. Each event is a dict with the ``type``
+        ``step``, ``text`` or ``reset``.
 
     Returns
     -------
@@ -377,6 +472,10 @@ async def take_turn(call, tools, model, state, text):
     The model is never offered ``place_order``. It never receives a confirmation ID
     or the saved delivery address.
 
+    Streamed text is a draft. Only the returned answer counts. Words that may
+    claim an order are held back until their sentence is complete, and dropped
+    from the draft if they do.
+
     Examples
     --------
     >>> import asyncio
@@ -385,11 +484,14 @@ async def take_turn(call, tools, model, state, text):
     ...     return True, {"lines": [], "total": 0}
     >>> async def model(messages, tools):
     ...     return {"content": "What are you in the mood for?"}, {}
-    >>> answer = asyncio.run(take_turn(call, [], model, new_chat(), "something nice"))
+    >>> events = []
+    >>> answer = asyncio.run(take_turn(call, [], model, new_chat(), "hello", events.append))
     >>> answer["kind"], answer["reply"]
     ('answer', 'What are you in the mood for?')
+    >>> [(event["label"], event["state"], event["result"]) for event in events]
+    [('Checking your cart', 'running', None), ('Checking your cart', 'done', 'Your cart is empty')]
     """
-    turn = _Turn(call, tools, model, state, text)
+    turn = _Turn(call, tools, model, state, text, tell)
     pending, state["pending"] = state["pending"], None
     spoken = [{"role": "user", "content": text}]
     decision = read_answer(text) if pending else None
@@ -409,6 +511,7 @@ async def take_turn(call, tools, model, state, text):
             # Forget unfinished tool traffic. The next turn reads the cart again.
             del spoken[1:]
             state["pending"] = None
+            turn.draft.drop()
             answer = await turn.failed()
     spoken.append({"role": "assistant", "content": answer["reply"]})
     state["turns"] = [*state["turns"], spoken][-KEPT_TURNS:]

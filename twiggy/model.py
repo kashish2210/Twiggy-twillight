@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -31,6 +32,56 @@ Answer with the user's next reply, or with tool_calls when you need tools first.
 with their results. Leave tool_calls empty when you reply to the user, and leave reply empty when you call tools.
 These are the only tools:
 """
+
+
+def _partial_reply(text):
+    """Read what has arrived of ``reply``, the first field of an unfinished JSON answer."""
+    start = re.match(r'\s*\{\s*"reply"\s*:\s*"', text)
+    if not start:
+        return ""
+    ready = re.match(r'(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*', text[start.end():])[0]
+    # The first half of a character such as an emoji waits for its second half.
+    return json.loads(f'"{re.sub(r"[\\]u[dD][89abAB][0-9a-fA-F]{2}$", "", ready)}"', strict=False)
+
+
+def _watch(command, *, input, cwd, env, timeout, heard):
+    """Run Claude Code like ``subprocess.run`` and pass on its reply while it is written."""
+    last, written, sent = "", "", 0
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          cwd=cwd, env=env, encoding="utf-8") as process:
+        late = threading.Event()
+        timer = threading.Timer(timeout, lambda: (late.set(), process.kill()))
+        timer.start()
+        try:
+            try:
+                process.stdin.write(input)
+                process.stdin.close()
+            except OSError:
+                pass  # It stopped early. Its exit code and output say why.
+            for line in process.stdout:
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if item.get("type") == "result":
+                    last = line
+                event = item.get("event") or {}
+                if event.get("type") == "message_start" and sent:
+                    heard(None)
+                    written, sent = "", 0
+                elif event.get("type") == "content_block_delta" and event["delta"].get("type") == "input_json_delta":
+                    written += event["delta"]["partial_json"]
+                    reply = _partial_reply(written)
+                    if len(reply) > sent:
+                        heard(reply[sent:])
+                        sent = len(reply)
+            process.wait()
+        finally:
+            timer.cancel()
+            process.kill()
+    if late.is_set():
+        raise subprocess.TimeoutExpired(command[0], timeout)
+    return subprocess.CompletedProcess(command[0], process.returncode, last, "")
 
 
 def connect_model(name="", key=""):
@@ -64,7 +115,7 @@ def connect_model(name="", key=""):
     return openrouter(key, name or DEFAULT_MODEL) if key else None
 
 
-def claude_cli(name="sonnet", *, run=subprocess.run):
+def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
     """Use the Claude Code program on this computer as Genie's model.
 
     This is for one person testing on their own computer with their own sign-in.
@@ -76,6 +127,8 @@ def claude_cli(name="sonnet", *, run=subprocess.run):
         Claude model name or alias.
     run : callable, optional
         Replaces ``subprocess.run`` in tests.
+    watch : callable, optional
+        Replaces the function that reads a reply while it is written, in tests.
 
     Returns
     -------
@@ -103,7 +156,7 @@ def claude_cli(name="sonnet", *, run=subprocess.run):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
         raise ValueError("GENIE_MODEL must look like claude-cli/sonnet")
 
-    def start(messages, tools):
+    def start(messages, tools, heard):
         """Run Claude Code once and return its JSON result."""
         program = shutil.which("claude")
         if program is None or program.lower().endswith((".cmd", ".bat")):
@@ -117,14 +170,18 @@ def claude_cli(name="sonnet", *, run=subprocess.run):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             Path(folder, "system.txt").write_text(
                 messages[0]["content"] + CLI_GUIDE + json.dumps(tools, ensure_ascii=False), encoding="utf-8")
+            command = [program, "-p", "--model", name, "--effort", "low",
+                       "--json-schema", json.dumps(schema), "--system-prompt-file", "system.txt",
+                       "--tools", "", "--strict-mcp-config", "--safe-mode", "--disable-slash-commands",
+                       "--no-session-persistence"]
+            options = {"input": json.dumps(messages[1:], ensure_ascii=False), "cwd": folder, "timeout": CLI_SECONDS,
+                       "env": {key: value for key, value in os.environ.items() if not key.upper().startswith(private)}}
             try:
-                done = run([program, "-p", "--model", name, "--effort", "low", "--output-format", "json",
-                            "--json-schema", json.dumps(schema), "--system-prompt-file", "system.txt",
-                            "--tools", "", "--strict-mcp-config", "--safe-mode", "--disable-slash-commands",
-                            "--no-session-persistence"],
-                           input=json.dumps(messages[1:], ensure_ascii=False), capture_output=True, encoding="utf-8",
-                           cwd=folder, timeout=CLI_SECONDS,
-                           env={key: value for key, value in os.environ.items() if not key.upper().startswith(private)})
+                if heard:
+                    done = watch([*command, "--output-format", "stream-json", "--verbose", "--include-partial-messages"],
+                                 heard=heard, **options)
+                else:
+                    done = run([*command, "--output-format", "json"], capture_output=True, encoding="utf-8", **options)
             except subprocess.TimeoutExpired:
                 raise ModelError("Claude Code did not answer in time", retry=True) from None
             except OSError as error:
@@ -134,9 +191,12 @@ def claude_cli(name="sonnet", *, run=subprocess.run):
         except ValueError:
             raise ModelError(f"Claude Code sent an unreadable answer (exit code {done.returncode})", retry=True) from None
 
-    async def ask(messages, tools):
+    async def ask(messages, tools, heard=None):
         """Ask Claude Code without blocking the server."""
-        data = await asyncio.to_thread(start, messages, tools)
+        loop = asyncio.get_running_loop()
+        # The text arrives in another thread, and the chat must hear it in its own.
+        data = await asyncio.to_thread(start, messages, tools, heard and (
+            lambda piece: loop.call_soon_threadsafe(heard, piece)))
         if not isinstance(data, dict) or data.get("is_error"):
             status = data.get("api_error_status") if isinstance(data, dict) else None
             raise ModelError(f"Claude Code refused the request ({status}). Check that it is signed in with "
@@ -154,7 +214,44 @@ def claude_cli(name="sonnet", *, run=subprocess.run):
         read = [usage.get(field) for field in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")]
         return kept, {"prompt_tokens": None if None in read else sum(read),
                       "completion_tokens": usage.get("output_tokens"), "cost": None}
+    ask.streams = True
     return ask
+
+
+async def _collect(response, heard):
+    """Join a streamed OpenRouter answer into the form of an ordinary one, passing on its text."""
+    text, calls, thoughts, finish, usage = "", {}, [], None, None
+    async for line in response.aiter_lines():
+        # Lines that start with a colon only keep the connection open.
+        if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+            continue
+        part = json.loads(line[5:])
+        if part.get("error"):
+            return part
+        usage = part.get("usage") or usage
+        for choice in part.get("choices") or []:
+            delta, finish = choice.get("delta") or {}, choice.get("finish_reason") or finish
+            if delta.get("content"):
+                text += delta["content"]
+                heard(delta["content"])
+            for item in delta.get("tool_calls") or []:
+                call = calls.setdefault(item.get("index", 0), {"id": "", "function": {"name": "", "arguments": ""}})
+                call["id"] = item.get("id") or call["id"]
+                for field, value in (item.get("function") or {}).items():
+                    call["function"][field] = call["function"].get(field, "") + (value or "")
+            for thought in delta.get("reasoning_details") or []:
+                same = thoughts and all(thoughts[-1].get(field) == thought.get(field) for field in ("type", "index"))
+                if not same:
+                    thoughts.append(dict(thought))
+                    continue
+                for field, value in thought.items():
+                    joined = field in ("text", "summary", "data") and isinstance(value, str)
+                    if value is not None:
+                        thoughts[-1][field] = (thoughts[-1].get(field) or "") + value if joined else value
+    if finish is None:
+        raise ValueError("The stream ended early")
+    message = {"content": text or None, "tool_calls": [calls[index] for index in sorted(calls)], "reasoning_details": thoughts}
+    return {"choices": [{"finish_reason": finish, "message": message}], "usage": usage}
 
 
 def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
@@ -177,7 +274,8 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
         ``await model(messages, tools)`` returns the assistant message and its
         ``prompt_tokens``, ``completion_tokens`` and ``cost`` in dollars. A
         number that OpenRouter did not report is None. It raises
-        :class:`twiggy.genie.ModelError` if there is no usable answer.
+        :class:`twiggy.genie.ModelError` if there is no usable answer. An optional
+        third argument is called with each new piece of text.
 
     Notes
     -----
@@ -189,7 +287,7 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
     >>> callable(openrouter("example-key"))
     True
     """
-    async def ask(messages, tools):
+    async def ask(messages, tools, heard=None):
         """Send one request and check the answer."""
         import httpx2  # Imported here so that the documentation builds without it.
 
@@ -201,8 +299,13 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
         try:
             # The client's own timeout restarts with every byte, and a busy model can send blanks for minutes.
             async with asyncio.timeout(CALL_SECONDS), httpx2.AsyncClient(timeout=CALL_SECONDS, transport=transport) as http:
-                response = await http.post(ADDRESS, json=body, headers={"Authorization": f"Bearer {key}"})
-            data = response.json()
+                async with http.stream("POST", ADDRESS, json={**body, "stream": True} if heard else body,
+                                       headers={"Authorization": f"Bearer {key}"}) as response:
+                    if response.headers.get("content-type", "").startswith("text/event-stream"):
+                        data = await _collect(response, heard or (lambda piece: None))
+                    else:
+                        await response.aread()
+                        data = response.json()
         except (httpx2.HTTPError, TimeoutError) as error:
             raise ModelError(f"OpenRouter did not answer ({type(error).__name__})", retry=True) from None
         except ValueError:
@@ -229,4 +332,5 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
             kept["reasoning_details"] = message["reasoning_details"]
         usage = data.get("usage") or {}
         return kept, {field: usage.get(field) for field in ("prompt_tokens", "completion_tokens", "cost")}
+    ask.streams = True
     return ask

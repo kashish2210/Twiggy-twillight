@@ -82,6 +82,49 @@ returned ``turn`` with the next message.
 reply returns the same answer. A yes from an old tab gets 409, so it cannot approve
 something the user has not seen.
 
+Watch Genie work
+----------------
+
+Send the same message to ``POST /api/chat/stream`` to see each step as it happens. The
+answer is a stream of server-sent events.
+
+.. code-block:: console
+
+   curl -N http://127.0.0.1:8000/api/chat/stream -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" -d "{\"turn\": 0, \"text\": \"something spicy under 300\"}"
+
+.. list-table::
+   :header-rows: 1
+   :widths: 16 84
+
+   * - Event
+     - Meaning
+   * - ``step``
+     - A tool call. ``state`` is ``running``, then ``done``, ``refused`` or ``failed``.
+       ``label`` and ``result`` are words for the user, such as "Searching for dishes:
+       up to ₹299" and "22 dishes at 10 open restaurants". ``number`` tells which call
+       it is.
+   * - ``text``
+     - The next piece of the reply. Add it to the draft.
+   * - ``reset``
+     - Forget the draft. The model started again.
+   * - ``done``
+     - ``answer`` is the complete answer, the same as from ``POST /api/chat``. Show it in
+       place of the draft.
+   * - ``failed``
+     - The turn has no answer. ``detail`` says why.
+
+Only ``done`` counts. An approval card and an order never appear earlier. Words that may
+claim an order are held back until the sentence is complete, and stay hidden if it does.
+Show all text as plain text, because it can repeat names written by merchants.
+
+**If the connection breaks,** the turn goes on and saves its result. Send the same
+message with the same ``turn`` again. While Genie still works, you get every event from
+the start. Afterwards you get the saved answer. Neither can order twice. Joining works on
+the server process that runs the turn.
+
+A line that starts with a colon only shows that the server is still working. A message
+that cannot start gets an ordinary status such as 401 or 409, not a stream.
+
 Who decides what
 ----------------
 
@@ -175,6 +218,9 @@ It makes no paid calls. Its scripted model also misbehaves on purpose.
 .. code-block:: console
 
    uv run python -m unittest tests.test_genie -v
+
+``tests/test_stream.py`` covers EXTRA-01: the events, lost connections, two viewers, false
+claims cut into pieces of every size, and broken model streams.
 
 A small check holds fifteen conversations with a real model and a temporary database. Read
 the replies yourself, because it checks only what was done.
