@@ -5,13 +5,13 @@
 {% block content %}
 {% set groups = [
  ('Learn', [('index','Menu explorer','M3 3v18h18M7 14l4-5 4 3 6-8M7 18v-1m5 1v-4m5 4v-2'),('quickstart','Start here','M12 21C9 19 6 19 2 19V4c4 0 7 0 10 2 3-2 6-2 10-2v15c-4 0-7 0-10 2V6'),('dataexplo','Dataset tutorial','M4 5h16v14H4zM4 10h16M4 14h16M10 10v9')]),
- ('Reference', [('api','Functions','M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18'),('seed','Seed the catalogue','M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0'),('accounts','Accounts and profiles','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-9 16-9 16 0'),('tools','Ordering contract','M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6m-6 5h4')]),
+ ('Reference', [('api','Functions','M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18'),('seed','Seed the catalogue','M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0'),('accounts','Accounts and profiles','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-9 16-9 16 0'),('mcp','MCP server','M9 3v5m6-5v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3'),('tools','Ordering contract','M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6m-6 5h4')]),
  ('Project', [('contributing','Writing docs','M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4'),('history','Documentation log','M3 12a9 9 0 1 0 2-6L3 9m0-6v6h6m3-2v5l4 2')])
 ] %}
 <a class="skip" href="#main">Skip to content</a>
 <div class="manual">
   <aside id="side">
-    <a class="brand" href="{{ pathto('index') }}"><img src="{{ pathto('_static/mark.svg',1) }}" width="35" height="35" alt="">Twiggy Genie <small>Docs</small></a>
+    <a class="brand" href="{{ pathto('index') }}"><img src="{{ pathto('_static/logo.svg',1) }}" width="35" height="35" alt="">Twiggy Genie <small>Docs</small></a>
     <button id="mobile-nav" type="button" aria-expanded="false" aria-controls="pages">Menu</button>
     <nav id="pages" aria-label="Documentation">
       <form class="search-docs" action="{{ pathto('search') }}" role="search">

@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
 FROM dependencies AS builder
 COPY . .
 COPY --from=twiggy *.py /twiggy/
+COPY --from=twiggy static /twiggy/static
 RUN --network=none python build_docs.py
 
 FROM python:3.14.0-slim

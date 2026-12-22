@@ -43,6 +43,7 @@ What is available
 -----------------
 
 The explorer, downloadable data and two :doc:`example functions <api>` work
-without accounts or API keys. The :doc:`catalogue importer <seed>` and
-:doc:`accounts and profiles <accounts>` are implemented. Search, carts, orders,
-MCP and the live assistant are planned. A working documentation build tests only this manual.
+without accounts or API keys. The :doc:`catalogue importer <seed>`,
+:doc:`accounts and profiles <accounts>` and the :doc:`MCP server <mcp>`
+with its first tool are implemented. Search, carts, orders and the live
+assistant are planned. A working documentation build tests only this manual.

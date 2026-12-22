@@ -1,21 +1,17 @@
 """AUTH-01 to AUTH-04 through HTTP. Cart and order isolation waits for steps 06 to 08."""
 import json
-import logging
 import os
-import socket
 import statistics
 import tempfile
-import threading
-import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 import httpx2
-import uvicorn
 from fastapi.testclient import TestClient
 
+from tests.live import running_server
 from twiggy import accounts
 from twiggy.api import create_app
 from twiggy.database import open_database
@@ -245,47 +241,26 @@ class LiveServer(unittest.TestCase):
 
     def test_parallel_clients_and_logs(self):
         """Parallel identical requests stay independent and logs hold no credentials."""
-        records = []
-        handler = logging.Handler()
-        handler.emit = lambda record: records.append(record.getMessage())
-        with tempfile.TemporaryDirectory() as folder, socket.socket() as listener:
-            listener.bind(("127.0.0.1", 0))
-            server = uvicorn.Server(uvicorn.Config(create_app(Path(folder) / "live.db"),
-                                                   log_config=None, log_level="info"))
-            logger = logging.getLogger("uvicorn")
-            access = logging.getLogger("uvicorn.access")
-            for log in (logger, access):
-                log.addHandler(handler)
-                self.addCleanup(log.removeHandler, handler)
-            thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]})
-            thread.start()
-            try:
-                deadline = time.monotonic() + 10
-                while not server.started and time.monotonic() < deadline:
-                    time.sleep(0.02)
-                self.assertTrue(server.started)
-                with httpx2.Client(base_url="http://127.0.0.1:%d" % listener.getsockname()[1],
-                                  timeout=30) as client, ThreadPoolExecutor(10) as pool:
-                    tokens = list(pool.map(
-                        lambda n: client.post("/api/eval/token", json=JUDGE).json()["token"], range(30)))
-                    self.assertEqual(len(set(tokens)), 30)
-                    budgets = list(pool.map(lambda pair: client.put(
-                        "/api/profile", json={**JUDGE, "budget": pair[0]},
-                        headers=bearer(pair[1])).json()["budget"], enumerate(tokens)))
-                    self.assertEqual(budgets, list(range(30)))
-                    read = [client.get("/api/profile", headers=bearer(token)).json()["budget"]
-                            for token in tokens]
-                    self.assertEqual(read, list(range(30)))
-                    body = {"email": "asha@example.com", "password": PASSWORD, "profile": JUDGE}
-                    codes = sorted(pool.map(
-                        lambda n: client.post("/api/auth/signup", json=body).status_code, range(4)))
-                    self.assertEqual(codes, [201, 409, 409, 409])
-                    login = client.post("/api/auth/login",
-                                        json={"email": body["email"], "password": PASSWORD})
-                    self.assertEqual(login.status_code, 200)
-            finally:
-                server.should_exit = True
-                thread.join(10)
+        with tempfile.TemporaryDirectory() as folder, \
+                running_server(create_app(Path(folder) / "live.db")) as (base, records):
+            with httpx2.Client(base_url=base, timeout=30) as client, ThreadPoolExecutor(10) as pool:
+                tokens = list(pool.map(
+                    lambda n: client.post("/api/eval/token", json=JUDGE).json()["token"], range(30)))
+                self.assertEqual(len(set(tokens)), 30)
+                budgets = list(pool.map(lambda pair: client.put(
+                    "/api/profile", json={**JUDGE, "budget": pair[0]},
+                    headers=bearer(pair[1])).json()["budget"], enumerate(tokens)))
+                self.assertEqual(budgets, list(range(30)))
+                read = [client.get("/api/profile", headers=bearer(token)).json()["budget"]
+                        for token in tokens]
+                self.assertEqual(read, list(range(30)))
+                body = {"email": "asha@example.com", "password": PASSWORD, "profile": JUDGE}
+                codes = sorted(pool.map(
+                    lambda n: client.post("/api/auth/signup", json=body).status_code, range(4)))
+                self.assertEqual(codes, [201, 409, 409, 409])
+                login = client.post("/api/auth/login",
+                                    json={"email": body["email"], "password": PASSWORD})
+                self.assertEqual(login.status_code, 200)
         text = "\n".join(records)
         self.assertIn("/api/eval/token", text)
         for secret in (PASSWORD, login.json()["token"], *tokens):

@@ -3,9 +3,9 @@ Ordering contract
 
 .. note::
 
-   The evaluator token request works today. See :doc:`accounts`. The MCP
-   endpoint and tools are planned interfaces from the challenge brief. Their
-   argument schemas, errors and response examples await implementation.
+   The evaluator token request works today. See :doc:`accounts`. The ``/mcp``
+   endpoint and ``get_menu`` also work. See :doc:`mcp`. The other tools are
+   planned interfaces from the challenge brief. Their argument schemas, errors and response examples await implementation.
    The documentation server serves static pages only.
 
 Evaluator identity
@@ -19,7 +19,7 @@ Two identical profiles must also have separate carts and orders once those exist
    {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
 
 The specified result has the shape ``{"token":"..."}``. The returned
-value will be the bearer credential for Streamable HTTP at ``/mcp``. The diet
+value is the bearer credential for Streamable HTTP at ``/mcp``. The diet
 vocabulary is ``veg``, ``jain``, ``eggetarian`` and ``nonveg``.
 Never paste a real bearer or confirmation value into documentation.
 
@@ -37,7 +37,7 @@ MCP tools
      - Match city and requested filters on eligible choices.
      - MCP-02
    * - ``get_menu``
-     - Return dishes belonging to the chosen restaurant.
+     - Return dishes belonging to the chosen restaurant. :doc:`Available now <mcp>`.
      - MCP-03
    * - ``add_to_cart``
      - Add an allowed dish for the authenticated user. Reject diet or allergen conflicts.

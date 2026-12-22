@@ -75,3 +75,29 @@ DOC-004 · Accounts and profiles (step 02)
   Evaluator token requests are not rate limited. Addresses are not geocoded.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-005 · Logo and first MCP tool (step 03)
+-------------------------------------------
+
+- **Scope.** Added the :doc:`MCP server <mcp>` at ``/mcp`` with ``get_menu`` and
+  :func:`twiggy.catalogue.restaurant_menu`. The server code is in
+  ``twiggy/mcp_server.py``. The owner chose the apple logo from
+  `SVG Repo <https://www.svgrepo.com/svg/505169/apple/>`_. One file,
+  ``twiggy/static/logo.svg``, now serves this manual, the app at ``/logo.svg``,
+  its request reference and the MCP server icon.
+- **Verification.** On Windows with Python 3.14.6 and MCP SDK 2.4.0, all 35 tests
+  passed with none skipped. Eight new tests cover MCP-01, MCP-03, one-tool parts
+  of MCP-10 and the logo. The official Python client used protocol versions
+  2026-07-28 and 2025-11-25. All 120 menus matched the source. Three weakened
+  copies (no bearer check, no Origin check, merchant descriptions included) each
+  failed the tests. The manual passed 96 docstring examples and 111 Sphinx
+  doctests.
+- **Real clients.** MCP Inspector 2.20.0 listed the tool, read R001 with D0001 at
+  ₹343 and was refused with an invented token. Claude Code 2.1.354 connected and
+  discovered the tool. It made no call because that command-line session was not
+  signed in, so no model has used the tool yet.
+- **Limitations.** Seven of the eight tools do not exist. Menus are not filtered
+  by profile. Checks ran on a local address, not over public HTTPS. OAuth is not
+  offered.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

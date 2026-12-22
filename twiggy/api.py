@@ -1,7 +1,8 @@
-"""Expose accounts and evaluator tokens over HTTP.
+"""Expose accounts, evaluator tokens and the MCP endpoint over HTTP.
 
 Run ``uvicorn twiggy.api:create_app --factory``. The database path comes from
-``TWIGGY_DATABASE`` and defaults to ``twiggy.db``.
+``TWIGGY_DATABASE`` and defaults to ``twiggy.db``. ``TWIGGY_ALLOWED_ORIGINS``
+lists extra browser origins for ``/mcp``, separated by commas.
 """
 import os
 import time
@@ -10,11 +11,15 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.routing import Route
 
-from twiggy import accounts
+from twiggy import accounts, mcp_server
 from twiggy.database import open_database
 
 
@@ -72,6 +77,54 @@ class Token(BaseModel):
     token: str
 
 
+UNAUTHORIZED = "Missing, invalid or expired token"
+
+
+class BearerOnly:
+    """Let an ASGI application see only requests with a current bearer token.
+
+    The user ID is placed in ``request.state.user_id``. Every request is checked,
+    so a token revoked or expired mid-conversation stops working at once.
+    """
+
+    def __init__(self, app, database, clock):
+        self.app, self.database, self.clock = app, database, clock
+
+    def _user(self, authorization):
+        """Return the user for an Authorization header, or None."""
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            return None
+        with closing(open_database(self.database, create=False)) as db:
+            return accounts.authenticate(db, token.strip(), now=self.clock())
+
+    async def __call__(self, scope, receive, send):
+        """Forward an authenticated request or answer 401."""
+        user_id = await run_in_threadpool(self._user, Headers(scope=scope).get("authorization", ""))
+        if user_id is None:
+            response = JSONResponse({"detail": UNAUTHORIZED}, 401, {"WWW-Authenticate": "Bearer"})
+            await response(scope, receive, send)
+            return
+        scope.setdefault("state", {})["user_id"] = user_id
+        await self.app(scope, receive, send)
+
+
+class NoStore:
+    """Keep tokens, profiles and tool results out of shared and browser caches."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        """Add the header without buffering the response."""
+        async def send_uncached(message):
+            """Set Cache-Control unless the response already chose one."""
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).setdefault("Cache-Control", "no-store")
+            await send(message)
+        await self.app(scope, receive, send_uncached)
+
+
 def create_app(database=None, clock=time.time):
     """Build the HTTP application.
 
@@ -89,6 +142,9 @@ def create_app(database=None, clock=time.time):
     """
     database = database or os.environ.get("TWIGGY_DATABASE", "twiggy.db")
     bearer = HTTPBearer(auto_error=False)
+    origins = os.environ.get("TWIGGY_ALLOWED_ORIGINS", "").split(",")
+    server = mcp_server.build_server(database)
+    server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
     @asynccontextmanager
     async def lifespan(app):
@@ -98,9 +154,14 @@ def create_app(database=None, clock=time.time):
         one open avoids that work after every request.
         """
         with closing(open_database(database)):
-            yield
+            async with server.session_manager.run():
+                yield
 
-    app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.add_middleware(NoStore)
+    endpoint = BearerOnly(server.session_manager.handle_request, database, clock)
+    # Serve both spellings directly. A redirect could change scheme behind a proxy.
+    app.router.routes += [Route(path, endpoint) for path in ("/mcp", "/mcp/")]
 
     def connection():
         """Give each request its own database connection."""
@@ -114,7 +175,7 @@ def create_app(database=None, clock=time.time):
         """Return the caller's user ID and token, or answer 401."""
         user_id = accounts.authenticate(db, sent.credentials, now=clock()) if sent else None
         if user_id is None:
-            raise HTTPException(401, "Missing, invalid or expired token",
+            raise HTTPException(401, UNAUTHORIZED,
                                 headers={"WWW-Authenticate": "Bearer"})
         return user_id, sent.credentials
 
@@ -134,12 +195,16 @@ def create_app(database=None, clock=time.time):
                     accounts.TooManyAttempts: 429}
         return JSONResponse({"detail": str(error)}, statuses.get(type(error), 422))
 
-    @app.middleware("http")
-    async def prevent_caching(request: Request, call_next):
-        """Keep tokens and profiles out of shared and browser caches."""
-        response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-        return response
+    @app.get("/logo.svg", include_in_schema=False)
+    def logo():
+        """Serve the Twiggy logo."""
+        return FileResponse(mcp_server.LOGO, headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/docs", include_in_schema=False)
+    def request_docs():
+        """Show the interactive request reference with the Twiggy logo."""
+        return get_swagger_ui_html(openapi_url="/openapi.json", title=app.title,
+                                   swagger_favicon_url="/logo.svg")
 
     @app.post("/api/eval/token")
     def eval_token(body: EvalProfile, db: Database) -> Token:

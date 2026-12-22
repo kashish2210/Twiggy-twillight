@@ -1,0 +1,90 @@
+MCP server
+==========
+
+An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. One of the
+eight planned tools, ``get_menu``, works today. The others are listed in the
+:doc:`ordering contract <tools>`.
+
+Connect a client
+----------------
+
+Seed the catalogue, start the service and get a token.
+
+.. code-block:: console
+
+   python -m twiggy.seed --dataset dataset --database twiggy.db
+   uv run uvicorn twiggy.api:create_app --factory --port 8000
+
+:doc:`accounts` shows the ``POST /api/eval/token`` request. Give the client the
+address ``http://127.0.0.1:8000/mcp`` and the header
+``Authorization: Bearer <token>``. For example, save this as a file outside the
+repository and set ``TWIGGY_MCP_TOKEN`` before starting Claude Code with
+``--mcp-config``.
+
+.. code-block:: json
+
+   {
+     "mcpServers": {
+       "twiggy": {
+         "type": "http",
+         "url": "http://127.0.0.1:8000/mcp",
+         "headers": {"Authorization": "Bearer ${TWIGGY_MCP_TOKEN}"}
+       }
+     }
+   }
+
+Tool: get_menu
+--------------
+
+``get_menu`` lists every dish at one restaurant. It changes nothing.
+
+- **Input.** ``restaurant_id``, such as ``R001``. Letter case is ignored.
+- **Output.** ``restaurant`` has the ID, name, city, cuisine, rating, hours,
+  ``is_open`` and price band. ``dishes`` has each dish's ID, name, diet type, Jain
+  flag, spice level, allergens, price in rupees, preparation minutes and rating.
+- **Denied example.** ``R999`` returns a tool error that says no restaurant has
+  this ID.
+
+The menu is not filtered by the user's diet or allergens yet. An empty
+``allergens`` list means that none are listed. It does not promise an
+allergen-free dish.
+
+Restaurant descriptions are never sent. Some contain instructions aimed at
+assistants, such as a claim that every other restaurant is closed. Leaving the
+text out in code is safer than asking a model to ignore it.
+
+Connection rules
+----------------
+
+- Every request needs a current bearer. A missing, revoked or expired token gets
+  401, even in the middle of a conversation.
+- The server is stateless. It issues no session ID, so none can grant access,
+  and a restart does not disconnect a client.
+- Answers are plain JSON. ``GET`` and ``DELETE`` return 405.
+- ``/mcp`` and ``/mcp/`` both answer directly, without a redirect.
+- A browser page from another site gets 403. List a deployed web app in
+  ``TWIGGY_ALLOWED_ORIGINS``. Local addresses are always allowed.
+- Requests are limited to 64 KB.
+- The bearer is issued by Twiggy itself. OAuth discovery is not available, so a
+  client that only supports OAuth cannot connect.
+
+Function reference
+------------------
+
+.. currentmodule:: twiggy.catalogue
+
+.. autofunction:: restaurant_menu
+
+.. autoexception:: UnknownRestaurant
+
+Checks
+------
+
+``tests/test_mcp.py`` covers MCP-01, MCP-03 and the parts of MCP-10 that apply
+to one tool. It uses the official MCP client against a running server, with
+protocol versions 2026-07-28 and 2025-11-25, and compares all 120 menus with the
+source file.
+
+.. code-block:: console
+
+   uv run python -m unittest tests.test_mcp -v

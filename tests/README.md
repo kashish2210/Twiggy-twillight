@@ -1,6 +1,6 @@
 # Twiggy Genie testing plan
 
-**Current state.** DATA-01 to DATA-04 are automated in [test_seed.py](test_seed.py). AUTH-01 to AUTH-04 are automated for users, tokens and profiles in [test_accounts.py](test_accounts.py). Run all of them with `uv run python -m unittest discover tests -v`. There is no ordering service or measured agent score yet. The other files define future checks. The measured input counts describe challenge dataset v1.
+**Current state.** DATA-01 to DATA-04 are automated in [test_seed.py](test_seed.py). AUTH-01 to AUTH-04 are automated for users, tokens and profiles in [test_accounts.py](test_accounts.py). MCP-01 and MCP-03 are automated for `get_menu` in [test_mcp.py](test_mcp.py). Run all of them with `uv run python -m unittest discover tests -v`. There is no ordering service or measured agent score yet. The other files define future checks. The measured input counts describe challenge dataset v1.
 
 | Start here | Use |
 |---|---|
