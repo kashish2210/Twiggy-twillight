@@ -208,7 +208,7 @@ class Conversation(Chat):
         """The model has no order tool, never sees a confirmation ID and cannot say yes for the user."""
         self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
         self.assertEqual(set(self.model.tools), {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
-                                                 "preview_order", "track_order", "cancel_order"})
+                                                 "preview_order", "track_order", "cancel_order", "past_orders"})
         with closing(open_database(self.path, create=False)) as connection:
             state = connection.execute("SELECT state FROM chats ORDER BY user_id DESC").fetchone()[0]
         secret = json.loads(state)["pending"]["confirmation_id"]

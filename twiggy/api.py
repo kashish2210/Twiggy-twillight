@@ -26,12 +26,12 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
-from twiggy import accounts, genie, mcp_server, model, orders
+from twiggy import accounts, genie, mcp_server, memory, model, orders
 from twiggy.database import open_database, serve_database, transaction
 
 LOG = logging.getLogger("twiggy.api")
@@ -101,6 +101,24 @@ class ChatMessage(BaseModel):
 
     turn: int = Field(ge=0, description="Finished turns the sender has seen, from the last answer. Start at 0.")
     text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+
+
+class PastOrders(BaseModel):
+    """List the user's own past orders, the most frequent first, with today's prices and problems.
+
+    An entry with can_order false cannot be ordered as it is. This changes nothing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    restaurant_name: mcp_server.NamePart = Field(None, description="Words in the restaurant name.")
+    diet: mcp_server.DietLimit = None
+    exclude_allergens: mcp_server.AllergenLimit = []
+
+
+# Genie's own tool. It is not published at /mcp, which keeps exactly the tools of the ordering contract.
+MEMORY_TOOL = {"name": "past_orders", "description": " ".join(PastOrders.__doc__.split()),
+               "parameters": {key: value for key, value in PastOrders.model_json_schema().items() if key != "description"}}
 
 
 class ToolCall(BaseModel):
@@ -466,6 +484,18 @@ def create_app(database=None, clock=time.time, ask_model=None):
         with connect() as db:
             return genie.save_chat(db, user_id, turn, state)
 
+    def recall(user_id, arguments):
+        """Look up past orders for Genie, or explain why the arguments are wrong."""
+        try:
+            wanted = PastOrders.model_validate(arguments)
+            with connect() as db:
+                return True, memory.past_orders(db, user_id, restaurant_name=wanted.restaurant_name,
+                                                diet=wanted.diet, allergens=wanted.exclude_allergens)
+        except ValidationError as error:
+            return False, "; ".join(".".join(map(str, item["loc"])) + ": " + item["msg"] for item in error.errors())
+        except accounts.AccountError as error:
+            return False, str(error)
+
     async def answer_chat(body, caller, tell=None):
         """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
@@ -484,6 +514,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
                 async with Client(streamable_http_client("http://127.0.0.1/mcp", http_client=http)) as client:
                     async def call(tool, arguments):
                         """Call one tool and separate refusals from results."""
+                        if tool == MEMORY_TOOL["name"]:
+                            return await run_in_threadpool(recall, user_id, arguments)
                         try:
                             result = await client.call_tool(tool, arguments)
                         except MCPError as error:
@@ -492,7 +524,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
                             return False, result.content[0].text.removeprefix(f"Error executing tool {tool}: ")
                         return True, result.structured_content
                     tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
-                             for tool in (await client.list_tools()).tools]
+                             for tool in (await client.list_tools()).tools] + [MEMORY_TOOL]
                     answer = await genie.take_turn(call, tools, ask_model, state, body.text, tell)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
