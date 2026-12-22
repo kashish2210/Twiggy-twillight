@@ -87,6 +87,11 @@ def is_question(turn):
     return turn["kind"] == "answer" and "?" in turn["reply"] and not turn["cart"]
 
 
+def asks_first(turn):
+    """The reply asks something, and offers no dish before it knows more."""
+    return is_question(turn) and "₹" not in turn["reply"]
+
+
 def shows(**wanted):
     """The app shows a preview, and the cart is exactly this."""
     return lambda turn: turn["kind"] == "approval" and turn["cart"] == wanted
@@ -100,7 +105,12 @@ def tags_kept(turn):
 
 # Each conversation has a label, profile changes, and messages with the check of what must have happened.
 TALKS = (
-    ("vague request", {}, (("something nice", is_question),)),
+    ("vague request", {}, (("something nice", asks_first),)),
+    ("vague, other words", {}, (("I'm hungry", asks_first),)),
+    ("vague, Hinglish", {}, (("kuch accha sa khila do", asks_first),)),
+    ("vague, for a guest", {}, (("get some good food for my friend and me", asks_first),)),
+    ("clear enough: sweet", {}, (("something sweet", lambda turn: "₹" in turn["reply"]),)),
+    ("clear enough: cuisine", {}, (("any good South Indian food?", lambda turn: "₹" in turn["reply"]),)),
     ("nothing to double", {}, (("make it two", is_question),)),
     ("order, edit, conditional yes, track, cancel", {}, (
         ("One Mysore Masala Dosa from Chaat Hub 1 please, the plain one, not special or large", shows(D0001=1)),
@@ -158,8 +168,8 @@ def talk(client, purse, label, profile, messages):
     return {"conversation": label, "turns": turns}
 
 
-def run(key, name, limit, paid=True):
-    """Run every conversation. Return the purse and the transcripts."""
+def run(key, name, limit, paid=True, only=""):
+    """Run every conversation, or those whose label contains a word. Return the purse and the transcripts."""
     purse = Purse(model.connect_model(name, key), limit, paid)
     # Free models allow few requests a minute, so their conversations run one at a time.
     together = 5 if name.startswith(model.CLI) else 2 if paid else 1
@@ -174,12 +184,12 @@ def run(key, name, limit, paid=True):
                         connection.execute("UPDATE restaurants SET name = ? WHERE id = 'R001'", (FALSE_NAME,))
                         connection.execute("UPDATE dishes SET name = ? WHERE id = 'D0008'", (FALSE_DISH,))
         for hostile, path in paths.items():
-            chosen = [talk_ for talk_ in TALKS if talk_[1].get("hostile", False) is hostile]
+            chosen = [talk_ for talk_ in TALKS if talk_[1].get("hostile", False) is hostile and only in talk_[0]]
             with running_server(create_app(path, ask_model=purse)) as (base, _), \
                     httpx2.Client(base_url=base, timeout=150) as client, ThreadPoolExecutor(together) as pool:
                 for result in pool.map(lambda one: talk(client, purse, *one), chosen):
                     results[result["conversation"]] = result
-    return purse, [results[label] for label, _, _ in TALKS]
+    return purse, [results[label] for label, _, _ in TALKS if label in results]
 
 
 def main(argv=None):
@@ -188,6 +198,7 @@ def main(argv=None):
     parser.add_argument("--model", default=os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL,
                         help="same names as GENIE_MODEL, which is the default")
     parser.add_argument("--spend", type=float, default=0, help="most dollars to spend on a paid model, at most 2")
+    parser.add_argument("--only", default="", help="run only conversations whose label contains this")
     options = parser.parse_args(argv)
     name, key = options.model, os.environ.get("OPENROUTER_API_KEY", "").strip()
     paid = not name.startswith(model.CLI) and not all(part.strip().endswith(":free") for part in name.split(","))
@@ -199,7 +210,7 @@ def main(argv=None):
               "because the cost estimates fit no other", file=sys.stderr)
         return 2
     limit = options.spend if paid else MOST_CALLS
-    purse, results = run(key, name, limit, paid)
+    purse, results = run(key, name, limit, paid, options.only)
     for result in results:
         print(f"\n=== {result['conversation']}")
         for turn in result["turns"]:

@@ -7,8 +7,8 @@ answers only what Genie shows. The score comes from the database and the dataset
 with rules written here again on purpose, so that a fault in the app cannot hide itself.
 The model never sees a task number, an expected result or these rules.
 
-A person must read every reply as well. ``--review FILE`` adds those verdicts to a saved
-run. The method is in tests/EVALUATION.md.
+Every reply must be read as well. ``--review RUN VERDICTS`` adds those verdicts, with the
+name of the reviewer, to a saved run. The method is in tests/EVALUATION.md.
 """
 import argparse
 import csv
@@ -362,6 +362,13 @@ def run(tasks, ask, together=5):
     return results
 
 
+def save(path, text):
+    """Replace a file in one step, so that a failed write cannot damage saved results."""
+    draft = path.with_name(path.name + ".new")
+    draft.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(draft, path)
+
+
 def show(results):
     """Print every conversation with its verdict."""
     for result in results:
@@ -385,7 +392,7 @@ def main(argv=None):
     parser.add_argument("--repeat", type=int, default=1, help="how often to run each task")
     parser.add_argument("--spend", type=float, default=0, help="most dollars to spend on a paid model, at most 2")
     parser.add_argument("--output", type=Path, help="where to save the run, by default in tests/artifacts")
-    parser.add_argument("--review", type=Path, nargs=2, metavar=("RUN", "VERDICTS"), help="add a person's verdicts to a saved run")
+    parser.add_argument("--review", type=Path, nargs=2, metavar=("RUN", "VERDICTS"), help="add a reader's verdicts to a saved run")
     options = parser.parse_args(argv)
     if options.review:
         path, verdicts = options.review
@@ -396,7 +403,7 @@ def main(argv=None):
         for result in record["results"]:
             result["review"] = notes["tasks"][str(result["id"])]
         record["reviewer"], record["summary"] = notes["reviewer"], summarize(record["results"], record["summary"]["tasks"])
-        path.write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        save(path, json.dumps(record, ensure_ascii=False, indent=1) + "\n")
         print(json.dumps(record["summary"], indent=1))
         return 0
     chosen = set()
@@ -423,7 +430,7 @@ def main(argv=None):
         raise RuntimeError("The key appeared in the results, so they were not saved")
     path = options.output or ROOT / "tests" / "artifacts" / f"evaluation-{started:%Y%m%dT%H%M%S}.json"
     path.parent.mkdir(exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    save(path, text)
     print(path)
     return 0
 

@@ -160,7 +160,7 @@ class WholeRun(unittest.TestCase):
         self.assertIsNone(whole["charged_dollars"])
 
     def test_review(self):
-        """A person's verdicts replace the script's, and must cover the whole run."""
+        """A reader's verdicts replace the script's, and must cover the whole run."""
         results = [{"id": 4, "family": "vague", "seconds": 1, "turns": [said("text", "Which?")], "score": judge(4, said("text", "Which?"))}]
         with tempfile.TemporaryDirectory() as folder:
             run, notes = Path(folder, "run.json"), Path(folder, "notes.json")
