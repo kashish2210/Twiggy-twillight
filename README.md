@@ -33,6 +33,6 @@ uv run python -m unittest discover tests -v
 
 It supports sign-up, login, logout, profiles and `POST /api/eval/token`. See the [accounts guide](docs/accounts.rst) for requests and security choices.
 
-AI assistants connect to `/mcp` with the token from `POST /api/eval/token`. Two tools work. `search_restaurants` finds open restaurants whose dishes match every filter, with [estimated delivery times](docs/discovery.rst). `get_menu` lists a menu and marks each dish as allowed or blocked for that user by the [diet and allergen rules](docs/eligibility.rst). The [MCP guide](docs/mcp.rst) has a client configuration.
+AI assistants connect to `/mcp` with the token from `POST /api/eval/token`. Four tools work. `search_restaurants` finds open restaurants whose dishes match every filter, with [estimated delivery times](docs/discovery.rst). `add_to_cart` and `view_cart` keep a [safe cart](docs/cart.rst) for each user. `get_menu` lists a menu and marks each dish as allowed or blocked for that user by the [diet and allergen rules](docs/eligibility.rst). The [MCP guide](docs/mcp.rst) has a client configuration.
 
-Carts, orders and the web assistant are not built yet. The [ordering contract](docs/tools.rst) and [test plan](tests/README.md) describe its expected behavior.
+Orders and the web assistant are not built yet. The [ordering contract](docs/tools.rst) and [test plan](tests/README.md) describe its expected behavior.

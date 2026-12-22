@@ -16,6 +16,7 @@ See how price, delivery time and dietary preferences narrow a fictional menu of
    mcp
    eligibility
    discovery
+   cart
    tools
    contributing
    history

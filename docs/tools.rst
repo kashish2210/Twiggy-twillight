@@ -4,7 +4,8 @@ Ordering contract
 .. note::
 
    The evaluator token request works today. See :doc:`accounts`. The ``/mcp``
-   endpoint, ``search_restaurants`` and ``get_menu`` also work. See :doc:`mcp`. The other tools are
+   endpoint, ``search_restaurants``, ``get_menu``, ``add_to_cart`` and
+   ``view_cart`` also work. See :doc:`mcp`. The other tools are
    planned interfaces from the challenge brief. Their argument schemas, errors and response examples await implementation.
    The documentation server serves static pages only.
 
@@ -42,9 +43,11 @@ MCP tools
      - MCP-03
    * - ``add_to_cart``
      - Add an allowed dish for the authenticated user. Reject diet or allergen conflicts.
+       :doc:`Available now <cart>`.
      - MCP-04
    * - ``view_cart``
      - Show only the current user's items, quantities and amounts.
+       :doc:`Available now <cart>`.
      - MCP-05
    * - ``preview_order``
      - Show current terms and issue a confirmation ID without creating an order.

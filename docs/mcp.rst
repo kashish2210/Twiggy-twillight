@@ -1,9 +1,10 @@
 MCP server
 ==========
 
-An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. Two of the
-eight planned tools work today, ``search_restaurants`` and ``get_menu``. The others
-are listed in the :doc:`ordering contract <tools>`.
+An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. Four of the
+eight planned tools work today: ``search_restaurants``, ``get_menu``,
+``add_to_cart`` and ``view_cart``. The others are listed in the
+:doc:`ordering contract <tools>`.
 
 Connect a client
 ----------------
@@ -66,6 +67,15 @@ Restaurant descriptions are never sent. Some contain instructions aimed at
 assistants, such as a claim that every other restaurant is closed. Leaving the
 text out in code is safer than asking a model to ignore it.
 
+Tools: add_to_cart and view_cart
+--------------------------------
+
+``add_to_cart`` adds, changes, swaps or removes a dish in the user's own cart. Only
+``dish_id`` is required. The optional arguments are ``quantity``, ``mode``,
+``replace_dish_id``, ``restaurant_id``, ``replace_cart``, ``diet``,
+``exclude_allergens`` and ``max_total``. ``view_cart`` takes no arguments. Both
+return the whole cart. :doc:`cart` has examples and refusals.
+
 Connection rules
 ----------------
 
@@ -94,7 +104,7 @@ Checks
 ------
 
 ``tests/test_mcp.py`` covers MCP-01, MCP-03 and the parts of MCP-10 that apply
-to read-only tools. It uses the official MCP client against a running server, with
+to the available tools. It uses the official MCP client against a running server, with
 protocol versions 2026-07-28 and 2025-11-25, and compares all 120 menus with the
 source file.
 

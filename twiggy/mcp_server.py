@@ -15,7 +15,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Icon, ToolAnnotations
 from pydantic import BaseModel, Field
 
-from twiggy import accounts, catalogue, eligibility, search
+from twiggy import accounts, cart, catalogue, eligibility, search
 from twiggy.database import open_database
 
 LOGO = Path(__file__).with_name("static") / "logo.svg"
@@ -116,6 +116,45 @@ class SearchResult(BaseModel):
     price_limit_source: Literal["request", "saved budget"]
 
 
+class CartRestaurant(BaseModel):
+    """Name the restaurant for the whole cart."""
+
+    id: str
+    name: str
+    city: str
+    is_open: bool
+
+
+class CartLine(BaseModel):
+    """Describe one dish in the cart."""
+
+    dish_id: str
+    name: str
+    veg_type: Literal["veg", "egg", "nonveg"]
+    spice_level: int
+    allergens: list[str]
+    unit_price: int
+    quantity: int
+    line_total: int
+    blocked_by: list[str] = Field(description="Conflicts with the current limits. Usually empty.")
+
+
+class Cart(BaseModel):
+    """Return the user's cart at current prices."""
+
+    restaurant: CartRestaurant | None
+    lines: list[CartLine]
+    item_count: int
+    total: int = Field(description="Rupees for all lines. There are no extra fees.")
+    eta_minutes: int | None = Field(description="Longest preparation plus one trip.")
+    budget: int = Field(description="The user's saved budget in rupees.")
+    max_total: int | None = Field(description="Firm rupee limit for this cart, if the user gave one.")
+    diets: list[str] = Field(description="Every diet applied, saved and requested.")
+    allergens: list[str] = Field(description="Every allergen excluded, saved and requested.")
+    problems: list[str] = Field(description="These must be fixed before the cart can be ordered.")
+    notices: list[str] = Field(description="Tell the user about these and get their agreement.")
+
+
 def acting_user(context):
     """Return the user ID set by the bearer check on this HTTP request."""
     return context.request_context.request.state.user_id
@@ -207,6 +246,50 @@ def build_server(database):
             dish["blocked_by"] = eligibility.dish_conflicts(dish, limits)
             dish["allowed"] = not dish["blocked_by"]
         return Menu.model_validate(menu)
+
+    @server.tool(title="Edit cart", annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False))
+    def add_to_cart(
+            context: Context,
+            dish_id: Annotated[str, Field(max_length=20, description="Dish ID, for example D0001.")],
+            quantity: Annotated[int | None, Field(
+                ge=0, le=cart.MAX_QUANTITY, description="Servings. Defaults to 1 when adding. A swap "
+                "keeps the old quantity unless you give one.")] = None,
+            mode: Annotated[Literal["add", "set"], Field(
+                description="'add' adds servings. 'set' changes a dish already in the cart to exactly "
+                "this quantity, and 0 removes it. Use 'set' for 'make it two'.")] = "add",
+            replace_dish_id: Annotated[str | None, Field(
+                max_length=20, description="A dish in the cart to swap for dish_id.")] = None,
+            restaurant_id: Annotated[str | None, Field(
+                max_length=20, description="Optional check that the dish is from this restaurant.")] = None,
+            replace_cart: Annotated[bool, Field(
+                description="Discard the current cart first, for example to change restaurant. Use only "
+                "after the user agrees.")] = False,
+            diet: DietLimit = None, exclude_allergens: AllergenLimit = (),
+            max_total: Annotated[int | None, Field(
+                ge=0, description="Firm rupee limit for the whole cart, inclusive, when the user states "
+                "one. For 'under 300' send 299.")] = None) -> Cart:
+        """Add a dish to the user's cart, or change, swap or remove one. Never places an order.
+
+        Dishes that break the user's diet or allergens, and closed restaurants,
+        are refused. One cart holds one restaurant. If an edit is refused, the
+        cart is unchanged. Extra limits given here stay with the cart.
+        """
+        try:
+            with closing(open_database(database, create=False)) as connection:
+                return Cart.model_validate(cart.edit_cart(
+                    connection, acting_user(context), dish_id, quantity=quantity, mode=mode,
+                    replace_dish_id=replace_dish_id, restaurant_id=restaurant_id,
+                    replace_cart=replace_cart, diet=diet, allergens=exclude_allergens,
+                    max_total=max_total))
+        except (cart.CartError, accounts.AccountError) as error:
+            raise ToolError(str(error)) from None
+
+    @server.tool(title="View cart", annotations=read_only)
+    def view_cart(context: Context) -> Cart:
+        """Show the user's cart with quantities, prices, total and estimated delivery time."""
+        with closing(open_database(database, create=False)) as connection:
+            return Cart.model_validate(cart.view_cart(connection, acting_user(context)))
 
     return server
 

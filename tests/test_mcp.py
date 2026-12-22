@@ -92,14 +92,16 @@ class RemoteClient(unittest.TestCase):
                 version, info, tools, result = self.with_client(work, mode)
                 self.assertEqual(version, expected)
                 self.assertTrue(info.icons[0].src.startswith("data:image/svg+xml;base64,"))
-                self.assertEqual(set(tools), {"search_restaurants", "get_menu"})
+                self.assertEqual(set(tools), {"search_restaurants", "get_menu", "add_to_cart", "view_cart"})
                 menu = tools["get_menu"]
                 self.assertEqual(menu.input_schema["required"], ["restaurant_id"])
                 self.assertEqual(set(menu.output_schema["required"]), {"restaurant", "dishes"})
                 # Every search filter is optional, so an ordinary judge call cannot miss one.
                 self.assertNotIn("required", tools["search_restaurants"].input_schema)
                 self.assertIn("restaurants", tools["search_restaurants"].output_schema["required"])
-                self.assertTrue(all(tool.annotations.read_only_hint for tool in tools.values()))
+                self.assertEqual(tools["add_to_cart"].input_schema["required"], ["dish_id"])
+                self.assertEqual({name for name, tool in tools.items()
+                                  if not tool.annotations.read_only_hint}, {"add_to_cart"})
                 self.assertFalse(result.is_error)
                 self.assertEqual(result.structured_content["dishes"][0]["allergens"], ["peanut"])
                 self.assertEqual(json.loads(result.content[0].text), result.structured_content)

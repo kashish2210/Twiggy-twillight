@@ -146,3 +146,26 @@ DOC-007 · Search and delivery time (step 05)
   Delivery time for a whole cart arrives with carts.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-008 · Cart (step 06)
+------------------------
+
+- **Scope.** Added the :doc:`cart <cart>` with :func:`twiggy.cart.edit_cart`,
+  :func:`twiggy.cart.view_cart` and the ``add_to_cart`` and ``view_cart`` MCP
+  tools. Quantity changes, swaps and removal are options of ``add_to_cart``, so no
+  new tool name is needed. The owner agreed to one restaurant per cart.
+- **Verification.** On Windows with Python 3.14.6, all 74 tests passed with none
+  skipped. The 18 new tests cover SHOP-05 to SHOP-07, SAFE-03, MCP-04, MCP-05 and
+  the cart parts of SAFE-02 and AUTH-01 to AUTH-05. Twenty parallel additions were
+  all kept. Six weakened copies (no eligibility check, two restaurants allowed,
+  closed restaurants allowed, no write lock, order limit checked per serving,
+  request exclusions forgotten) each failed the tests. MCP Inspector 2.20.0 ran
+  the documented examples. The manual passed 144 docstring examples and 166
+  Sphinx doctests.
+- **Decisions.** A total above the saved budget and a restaurant in another city
+  are notices, not refusals. A stated order limit is a refusal.
+- **Limitations.** Nothing can be ordered yet. The server ignores tool arguments
+  it does not know, so a misspelled extra limit has no effect. The saved profile
+  still applies.
+- **Assistance.** Claude Code wrote the code, tests and documentation. Owner
+  review remains open.

@@ -52,6 +52,20 @@ CREATE TABLE IF NOT EXISTS access_tokens (
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     expires_at REAL NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS carts (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    diets TEXT NOT NULL CHECK (json_type(diets) = 'array'),
+    allergens TEXT NOT NULL CHECK (json_type(allergens) = 'array'),
+    max_total INTEGER CHECK (max_total >= 0),
+    revision INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS cart_items (
+    user_id INTEGER NOT NULL REFERENCES carts (user_id) ON DELETE CASCADE,
+    dish_id TEXT NOT NULL REFERENCES dishes (id),
+    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 50),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (user_id, dish_id)
+) STRICT;
 CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY NOT NULL,
     count INTEGER NOT NULL,
