@@ -236,3 +236,27 @@ DOC-011 · Track and cancel (step 09)
   must be recreated. The simulator ignores ``eta_minutes``.
 - **Assistance.** Claude Code wrote the code, tests and documentation. Owner
   review remains open.
+
+DOC-012 · Check from outside (step 10)
+--------------------------------------
+
+- **Scope.** Added a :doc:`check of any running server <outside>` that uses only its
+  address and the original dataset, and a test that runs it against a separate
+  server process. The application did not need any change.
+- **Verification.** On Windows with Python 3.14.6, all 115 tests passed with none
+  skipped. All 16 outside checks passed with the official Python client 2.4.0 in
+  protocol versions 2025-11-25 and 2026-07-28. Eight weakened servers (no
+  eligibility check, no order owner check, one approval above ₹2,000, retries not
+  recognised, undone edits ignored, closed restaurants allowed, late cancelling,
+  another user's confirmation accepted) each failed at least one check. MCP
+  Inspector 2.20.0, a separate client, used all eight tools. A killed server kept
+  its cart, approval and order. The manual passed 217 docstring examples and 239
+  Sphinx doctests.
+- **Corrections.** The first version of the check raised a false alarm about
+  cancelling on a busy computer and hid one failure behind a connection error. The
+  crash test first killed only a launcher on Windows, not the server. All three
+  were fixed and rerun.
+- **Limitations.** No AI model has used the tools. No public address has been
+  checked. Both remain open.
+- **Assistance.** Claude Code wrote the check, tests and documentation. Owner
+  review remains open.
