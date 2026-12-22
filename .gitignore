@@ -48,3 +48,5 @@ test-results/
 *.db
 *.sqlite*
 *.har
+/docs/_build/
+/docs/_generated/

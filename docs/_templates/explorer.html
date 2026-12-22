@@ -1,0 +1,48 @@
+<script type="application/json" id="menu-data">{{ sample_rows|tojson }}</script>
+<noscript>Enable JavaScript for interactive filters. The CSV, JSON and <a href="{{ pathto('dataexplo') }}">Python tutorial</a> are available without JavaScript.</noscript>
+<section aria-label="Menu filters" class="demo" hidden id="interactive">
+  <form id="filters">
+    <div class="choices">
+      <label>City<select id="city"><option value="">All cities</option>{% for city in cities %}<option>{{city}}</option>{% endfor %}</select></label>
+      <label>Diet<select id="diet"><option value="nonveg">All diets</option><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
+      <label>Exclude allergen<select id="exclude"><option value="">None</option>{% for tag in ['peanut','tree_nut','dairy','egg','gluten','shellfish','soy'] %}<option value="{{tag}}">{{tag|replace('_',' ')|capitalize}}</option>{% endfor %}</select></label>
+      <label class="range" for="budget"><span>Max price <b id="money">₹500</b></span><input type="range" aria-label="Max price" id="budget" min="0" max="500" step="10" value="500"></label>
+      <label class="range" for="minutes"><span>Max delivery <b id="duration">60 min</b></span><input type="range" aria-label="Max delivery" id="minutes" min="5" max="60" step="1" value="60"></label>
+    </div>
+    <div class="filter-actions">
+      <strong id="summary" role="status"></strong>
+      <button type="button" id="preset">Try example</button>
+      <button id="clear-filters" type="button">Reset</button>
+    </div>
+  </form>
+  <div class="charts">
+    <section class="panel scatter">
+      <div class="chart-head"><h2>Price vs. delivery time</h2>
+        <div class="legend"><span>Veg</span><span>Egg</span><span>Non-veg</span></div>
+      </div>
+      <div id="plot"></div>
+      <div id="selection" aria-live="polite"></div>
+    </section>
+    <section class="panel counts">
+      <h2>Dishes by city</h2>
+      <p>Within 30 min / all matches</p>
+      <div id="bars"></div>
+      <div id="stats"></div>
+    </section>
+  </div>
+  <div id="matches">
+    <div class="table-head"><h2>Matching dishes</h2>
+      <label>Sort by<select id="sort"><option value="price">Price ↑</option><option value="eta_minutes">Delivery time ↑</option><option value="name">Name A–Z</option><option value="id">ID ↑</option></select></label>
+    </div>
+    <div class="row-view" tabindex="0" role="region" aria-label="Matching dishes, scroll for all fields">
+      <table><thead><tr><th>Dish</th><th>City</th><th>Diet</th><th>Allergens</th><th>Spice</th><th>Price</th><th>Delivery</th></tr></thead>
+        <tbody id="rows"></tbody></table>
+    </div>
+    <div class="pager"><span id="page-info"></span><button id="prev">Previous</button><button id="next">Next</button></div>
+  </div>
+</section>
+<div class="downloads"><strong>Full sample menu</strong>
+  <a download href="{{pathto('sample-menu.csv',1)}}">CSV ↓</a>
+  <a download href="{{pathto('sample-menu.json',1)}}">JSON ↓</a>
+  <a href="{{pathto('dataexplo')}}">Run the Python tutorial →</a>
+</div>

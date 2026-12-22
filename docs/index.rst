@@ -1,0 +1,16 @@
+Menu explorer
+=============
+
+See how price, delivery time and dietary preferences narrow a fictional menu of
+144 dishes across six cities. Select a point to inspect a dish.
+
+.. toctree::
+   :hidden:
+   :maxdepth: 2
+
+   quickstart
+   dataexplo
+   api
+   tools
+   contributing
+   history

@@ -1,0 +1,12 @@
+services:
+  docs:
+    build: ./docs
+    ports:
+      - "127.0.0.1:8846:8000"
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/index.html', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 8

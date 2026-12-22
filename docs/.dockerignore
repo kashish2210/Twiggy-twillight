@@ -1,0 +1,11 @@
+*
+!*.rst
+!*.py
+!requirements.txt
+!_static/
+!_templates/
+!notebooks/
+!examples/
+**/__pycache__/
+**/.ipynb_checkpoints/
+**/.env*
