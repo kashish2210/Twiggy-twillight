@@ -1,0 +1,89 @@
+# Twiggy on a public server. deploy/start.sh writes the settings and starts it. See docs/deploy.rst.
+name: twiggy
+x-logs: &logs
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+services:
+  web:
+    build:
+      context: ..
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # A host name instead of a port makes Caddy get an HTTPS certificate and renew it.
+      SITE_ADDRESS: ${SITE_ADDRESS:?Run deploy/start.sh}
+    ports: ["80:80", "443:443"]
+    # It must own the volume that keeps the certificates.
+    user: "0"
+    read_only: true
+    tmpfs: [/config]
+    volumes: ["certificates:/data"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    restart: unless-stopped
+    logging: *logs
+  api:
+    build: &app
+      context: ..
+      # Never "local", which contains Claude Code.
+      target: api
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      TWIGGY_DATABASE: &database postgresql://postgres:${DATABASE_PASSWORD:?Run deploy/start.sh}@db:5432/postgres
+      GENIE_MODEL: ${GENIE_MODEL:?Run deploy/start.sh}
+      BEDROCK_API_KEY: ${BEDROCK_API_KEY:-}
+      BEDROCK_REGION: ${BEDROCK_REGION:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      TWIGGY_DAILY_CHATS: ${TWIGGY_DAILY_CHATS:-150}
+      TWIGGY_DAILY_CHATS_EACH: ${TWIGGY_DAILY_CHATS_EACH:-40}
+      TWIGGY_STAGE_SECONDS: ${TWIGGY_STAGE_SECONDS:-30}
+      TWIGGY_ALLOWED_ORIGINS: https://${SITE_ADDRESS}
+    networks: [default, inside]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/logo.svg', timeout=2).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+    logging: *logs
+  # Loads the menus and stops. Repeating it is safe.
+  seed:
+    build: *app
+    command: [python, -m, twiggy.seed, --dataset, /dataset]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TWIGGY_DATABASE: *database
+    networks: [inside]
+    volumes: ["../dataset:/dataset:ro"]
+    read_only: true
+    cap_drop: [ALL]
+  db:
+    image: postgres:18.1
+    environment:
+      # Only the containers above can reach it, on a network without internet access.
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Run deploy/start.sh}
+    networks: [inside]
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *logs
+networks:
+  inside:
+    internal: true
+volumes:
+  certificates:
+  database:

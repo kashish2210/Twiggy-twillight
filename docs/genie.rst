@@ -29,6 +29,10 @@ Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` 
    * - ``nvidia/nemotron-3.5-lightning:free``, the default
      - An OpenRouter key
      - A deployment without model costs. OpenRouter limits free requests.
+   * - ``bedrock/global.amazon.nova-2-lite-v1:0``
+     - An Amazon Bedrock API key
+     - A deployment paid from AWS credit. See :doc:`deploy`. Its replies appear in one
+       piece, not word by word.
    * - ``anthropic/claude-sonnet-5.6``
      - An OpenRouter key with credit
      - A paid deployment. Give the key a low credit limit.
@@ -39,7 +43,8 @@ Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
    uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000
 
-Without a model, chat answers 503 and everything else still works.
+Without a model, chat answers 503 and everything else still works. With a daily limit, chat
+answers 429 once it is reached.
 
 One message usually takes two or three model requests. In December 2026 OpenRouter
 allowed 20 free requests a minute, and 50 a day for an account that has bought less
@@ -222,6 +227,8 @@ Function reference
 
 .. autofunction:: load_chat
 
+.. autofunction:: count_message
+
 .. autofunction:: save_chat
 
 .. autoexception:: ModelError
@@ -235,6 +242,8 @@ Function reference
 .. autofunction:: connect_model
 
 .. autofunction:: openrouter
+
+.. autofunction:: bedrock
 
 .. autofunction:: claude_cli
 

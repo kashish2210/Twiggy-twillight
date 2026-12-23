@@ -178,7 +178,7 @@ export function useWorkspace() {
       } else {
         // Repeat the original turn number and text. The server owns deduplication.
         setProblem(error.message);
-        if ([422, 503].includes(error.status)) {
+        if ([422, 429, 503].includes(error.status)) {
           setPending(null);
           setLive(noSteps);
         }

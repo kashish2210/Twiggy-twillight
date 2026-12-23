@@ -1,11 +1,15 @@
 # Serves the built web app and passes the API routes on, so the browser sees one address.
+# SITE_ADDRESS is a host name on a public server. Caddy then uses ports 80 and 443 with HTTPS.
 {
 	admin off
-	auto_https off
 	persist_config off
+	# The server's firewall is not opened for HTTP/3.
+	servers {
+		protocols h1 h2
+	}
 }
 
-:8080 {
+{$SITE_ADDRESS::8080} {
 	@api path /api/* /mcp /mcp/* /logo.svg
 	handle @api {
 		reverse_proxy api:8000

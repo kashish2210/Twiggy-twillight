@@ -22,7 +22,7 @@ from twiggy import genie, seed
 from twiggy.api import create_app
 from twiggy.database import open_database
 from twiggy.genie import ModelError, read_answer
-from twiggy.model import ADDRESS, claude_cli, connect_model, openrouter
+from twiggy.model import ADDRESS, bedrock, claude_cli, connect_model, openrouter
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
@@ -362,6 +362,40 @@ class Conversation(Chat):
                 self.assertEqual(self.client.post("/api/chat", headers=self.auth, json=body).status_code, 422)
         self.assertEqual(self.model.seen, [])
 
+    def test_daily_limits(self):
+        """A full day is refused before the model is asked, but a waiting yes still counts and works."""
+        now = [NOW]
+        script = Script()
+        with mock.patch.dict(os.environ, {"TWIGGY_DAILY_CHATS": "4", "TWIGGY_DAILY_CHATS_EACH": "2"}), \
+                TestClient(create_app(self.path, clock=lambda: now[0], ask_model=script)) as client:
+            def new_user():
+                """Get a token for another user."""
+                sent = client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})
+                return {"Authorization": f"Bearer {sent.json()['token']}"}
+
+            def say(auth, turn, text="hi", *steps):
+                """Send one message with a prepared answer."""
+                script.steps[:] = steps or ["Hello."]
+                return client.post("/api/chat", headers=auth, json={"turn": turn, "text": text})
+            first, second, third = new_user(), new_user(), new_user()
+            self.assertEqual(say(first, 0).status_code, 200)
+            self.assertEqual(say(first, 0).json()["turn"], 1, "a repeat is not a new message")
+            shown = say(first, 1, "one dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW).json()
+            self.assertEqual(shown["kind"], "approval")
+            self.assertEqual(say(first, 2, "yes").json()["kind"], "placed")
+            asked = len(script.seen)
+            refused = say(first, 3)
+            self.assertEqual((refused.status_code, len(script.seen)), (429, asked))
+            self.assertEqual(client.get("/api/chat", headers=first).json()["turn"], 3)
+            self.assertEqual(say(second, 0).status_code, 200)
+            self.assertEqual(say(third, 0).status_code, 429, "everyone together reached four")
+            self.assertEqual(client.get("/api/profile", headers=third).status_code, 200)
+            now[0] += 86400
+            self.assertEqual(say(third, 0).status_code, 200)
+        for wrong in ("-1", "many", "1.5"):
+            with mock.patch.dict(os.environ, {"TWIGGY_DAILY_CHATS": wrong}), self.assertRaises(ValueError):
+                create_app(self.path)
+
     def test_no_model_configured(self):
         """Without a key, chat says so and everything else works."""
         with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": " "}), \
@@ -488,6 +522,83 @@ class OpenRouter(unittest.TestCase):
                          ({"content": "hi"}, {"prompt_tokens": None, "completion_tokens": None, "cost": None}))
 
 
+class Bedrock(unittest.TestCase):
+    """Check the request to Amazon Bedrock and every kind of bad answer without a network."""
+
+    def ask(self, handler, messages=({"role": "system", "content": "rules"}, {"role": "user", "content": "hi"}), tools=()):
+        """Call the model with a fake server."""
+        model = bedrock("secret-key", "global.amazon.nova-2-lite-v1:0", transport=httpx2.MockTransport(handler))
+        return asyncio.run(model(list(messages), list(tools)))
+
+    @staticmethod
+    def said(*blocks, stop="end_turn"):
+        """Build an answer from Bedrock."""
+        return httpx2.Response(200, json={"stopReason": stop, "usage": {"inputTokens": 5, "outputTokens": 2},
+                                          "output": {"message": {"role": "assistant", "content": list(blocks)}}})
+
+    def test_request_and_answer(self):
+        """The conversation, tools and answer are translated both ways, and hidden thoughts are dropped."""
+        sent = []
+
+        def handler(request):
+            """Record the request and answer with a tool call."""
+            sent.append(request)
+            return self.said({"text": "<thinking>secret plan</thinking>\nLooking."},
+                             {"toolUse": {"toolUseId": "t1", "name": "get_menu", "input": {"restaurant_id": "R001"}}}, stop="tool_use")
+
+        def wants(number, arguments):
+            """Build a tool call from an earlier step."""
+            return {"id": f"c{number}", "type": "function", "function": {"name": "get_menu", "arguments": arguments}}
+        history = [{"role": "system", "content": "rules"}, {"role": "user", "content": "menu"},
+                   {"role": "assistant", "content": None, "tool_calls": [wants(1, '{"a": 1}'), wants(2, "[broken")]},
+                   {"role": "tool", "tool_call_id": "c1", "content": "one"}, {"role": "tool", "tool_call_id": "c2", "content": "two"},
+                   {"role": "user", "content": "thanks"}]
+        optional = {"anyOf": [{"type": "string", "enum": ["veg"]}, {"type": "null"}], "default": None, "description": "Diet."}
+        message, usage = self.ask(handler, history, [{"name": "get_menu", "description": "d", "parameters": {
+            "type": "object", "title": "Menu", "additionalProperties": False, "required": ["a"],
+            "properties": {"a": {"type": "integer", "default": 0}, "diet": optional}}}])
+        self.assertEqual(str(sent[0].url), "https://bedrock-runtime.ap-south-1.amazonaws.com/model/"
+                                           "global.amazon.nova-2-lite-v1%3A0/converse")
+        self.assertEqual(sent[0].headers["Authorization"], "Bearer secret-key")
+        body = json.loads(sent[0].content)
+        self.assertEqual(body["system"], [{"text": "rules"}])
+        self.assertEqual([turn["role"] for turn in body["messages"]], ["user", "assistant", "user"])
+        self.assertEqual([block["toolUse"]["input"] for block in body["messages"][1]["content"]], [{"a": 1}, {}])
+        self.assertEqual(body["messages"][2]["content"], [
+            {"toolResult": {"toolUseId": "c1", "content": [{"text": "one"}]}},
+            {"toolResult": {"toolUseId": "c2", "content": [{"text": "two"}]}}, {"text": "thanks"}])
+        self.assertEqual(body["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"], {
+            "type": "object", "required": ["a"], "properties": {
+                "a": {"type": "integer", "default": 0}, "diet": {"type": "string", "enum": ["veg"], "description": "Diet."}}})
+        self.assertEqual(message, {"content": "Looking.", "tool_calls": [
+            {"id": "t1", "type": "function", "function": {"name": "get_menu", "arguments": '{"restaurant_id": "R001"}'}}]})
+        self.assertEqual(usage, {"prompt_tokens": 5, "completion_tokens": 2, "cost": None})
+
+    def test_faults(self):
+        """Each fault is a clean error that never holds the key, and only passing faults are retried."""
+        def lost(request):
+            """Lose the connection."""
+            raise httpx2.ConnectError("secret-key")
+        for handler, retry in ((lambda _: httpx2.Response(403, json={"message": "secret-key"}), False),
+                               (lambda _: httpx2.Response(400, json={"message": "secret-key"}), False),
+                               (lambda _: httpx2.Response(429, json={}), True), (lambda _: httpx2.Response(503, json={}), True),
+                               (lambda _: httpx2.Response(200, content=b"<html>"), True),
+                               (lambda _: httpx2.Response(200, json=[]), True),
+                               (lambda _: self.said({"text": "Here are three: one"}, stop="max_tokens"), True),
+                               (lambda _: self.said({"toolUse": {}}, stop="tool_use"), True), (lost, True)):
+            with self.assertRaises(ModelError) as caught:
+                self.ask(handler)
+            self.assertIs(caught.exception.retry, retry, caught.exception)
+            self.assertNotIn("secret", str(caught.exception))
+        self.assertIsNone(self.ask(lambda _: self.said({"text": "<thinking>only this"}))[0]["content"])
+
+    def test_the_key_goes_only_to_amazon(self):
+        """A model or Region name cannot change the address."""
+        for name, region in (("a/../b", "ap-south-1"), ("", "ap-south-1"), ("a", "x.example.com/"), ("a", "ap-south-1.example.com")):
+            with self.assertRaises(ValueError):
+                bedrock("k", name, region)
+
+
 class ClaudeCode(unittest.TestCase):
     """Check how Claude Code is started and every kind of bad answer, without running it."""
 
@@ -551,6 +662,8 @@ class ClaudeCode(unittest.TestCase):
         """The model's name decides how it is reached."""
         self.assertIsNone(connect_model("some/model"))
         self.assertTrue(callable(connect_model("claude-cli/sonnet")))
+        self.assertIsNone(connect_model("bedrock/amazon.nova-lite-v1:0", "openrouter-key"))
+        self.assertTrue(callable(connect_model("bedrock/amazon.nova-lite-v1:0", "", "k")))
         for name in ("claude-cli/", "claude-cli/--help", "claude-cli/a b"):
             with self.assertRaises(ValueError):
                 connect_model(name)

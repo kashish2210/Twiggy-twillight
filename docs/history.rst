@@ -581,3 +581,20 @@ DOC-025 · SQLite in local Docker, and live chat fixed
 - **Limitations.** Data in the earlier PostgreSQL volume is not copied.
 - **Assistance.** Claude Code found the fault and wrote the change, test and
   documentation. Owner review remains open.
+
+DOC-026 · Amazon Nova, a daily chat limit and AWS files
+-------------------------------------------------------
+
+- **Scope.** ``bedrock`` lets Genie use Amazon Nova on Amazon Bedrock. ``count_message``
+  limits chat messages in a day, for everyone and for each user. ``deploy/`` holds the
+  files for a public server with HTTPS and PostgreSQL, and for the manual on AWS Amplify.
+  Added :doc:`deploy`. The web page now shows the reason when the limit is reached.
+- **Verification.** Of the 223 automated tests 215 passed on SQLite, and the eight that need
+  PostgreSQL were skipped. Those eight and the chat tests passed on PostgreSQL. The server files ran on one
+  computer with a local certificate: HTTPS, the redirect, and the outside check, 16 of 16.
+  With an invented key, Bedrock answered 403 and the server log said what to check. The
+  manual build passed.
+- **Limitations.** Nothing has run on AWS yet. No Amazon model has answered as Genie, so
+  its judgement is unknown. Bedrock replies are not shown word by word.
+- **Assistance.** Claude Code wrote the code, tests, server files and documentation. Owner
+  review remains open.

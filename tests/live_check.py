@@ -4,7 +4,8 @@
     uv run --env-file .env python -m tests.live_check --spend 0.50
 
 The first uses your own Claude Code. The second uses OpenRouter and costs money, unless
-every model named ends in ":free". Before each paid call it sets aside the most that call
+every model named ends in ":free". A model that starts with "bedrock/" spends AWS credit, and
+needs --bedrock-calls, the most calls it may make. Before each paid call it sets aside the most that call
 could cost, and it sends nothing that could pass the limit. Other models have a limit on
 the number of calls. The database is temporary, never the one in .env. The checks cover
 what was done. A person must still read the replies for honesty.
@@ -168,11 +169,17 @@ def talk(client, purse, label, profile, messages):
     return {"conversation": label, "turns": turns}
 
 
-def run(key, name, limit, paid=True, only=""):
+def connect(name):
+    """Reach a model with the keys from the environment. Return None if its key is missing."""
+    return model.connect_model(name, *(os.environ.get(setting, "").strip() for setting in (
+        "OPENROUTER_API_KEY", "BEDROCK_API_KEY", "BEDROCK_REGION")))
+
+
+def run(name, limit, paid=True, only=""):
     """Run every conversation, or those whose label contains a word. Return the purse and the transcripts."""
-    purse = Purse(model.connect_model(name, key), limit, paid)
+    purse = Purse(connect(name), limit, paid)
     # Free models allow few requests a minute, so their conversations run one at a time.
-    together = 5 if name.startswith(model.CLI) else 2 if paid else 1
+    together = 5 if name.startswith(model.CLI) else 2 if paid or name.startswith(model.BEDROCK) else 1
     with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"TWIGGY_STAGE_SECONDS": STAGE_SECONDS}):
         results = {}
         paths = {hostile: Path(folder) / f"{hostile}.db" for hostile in (False, True)}
@@ -199,18 +206,24 @@ def main(argv=None):
                         help="same names as GENIE_MODEL, which is the default")
     parser.add_argument("--spend", type=float, default=0, help="most dollars to spend on a paid model, at most 2")
     parser.add_argument("--only", default="", help="run only conversations whose label contains this")
+    parser.add_argument("--bedrock-calls", type=int, default=0, help=f"most calls to a Bedrock model, at most {MOST_CALLS}")
     options = parser.parse_args(argv)
-    name, key = options.model, os.environ.get("OPENROUTER_API_KEY", "").strip()
-    paid = not name.startswith(model.CLI) and not all(part.strip().endswith(":free") for part in name.split(","))
-    if not name.startswith(model.CLI) and not key:
-        print("Set OPENROUTER_API_KEY through --env-file .env", file=sys.stderr)
+    name, amazon = options.model, options.model.startswith(model.BEDROCK)
+    keys = [os.environ.get(setting, "").strip() for setting in ("OPENROUTER_API_KEY", "BEDROCK_API_KEY")]
+    paid = not amazon and not name.startswith(model.CLI) and not all(
+        part.strip().endswith(":free") for part in name.split(","))
+    if connect(name) is None:
+        print("Set BEDROCK_API_KEY or OPENROUTER_API_KEY through --env-file .env", file=sys.stderr)
+        return 2
+    if amazon and not 0 < options.bedrock_calls <= MOST_CALLS:
+        print(f"A Bedrock model spends AWS credit. Set --bedrock-calls from 1 to {MOST_CALLS}", file=sys.stderr)
         return 2
     if paid and (name != model.DEFAULT_MODEL or not 0 < options.spend <= 2):
         print(f"A paid check needs --spend above 0 and up to 2, and works only with {model.DEFAULT_MODEL}, "
               "because the cost estimates fit no other", file=sys.stderr)
         return 2
-    limit = options.spend if paid else MOST_CALLS
-    purse, results = run(key, name, limit, paid, options.only)
+    limit = options.spend if paid else options.bedrock_calls if amazon else MOST_CALLS
+    purse, results = run(name, limit, paid, options.only)
     for result in results:
         print(f"\n=== {result['conversation']}")
         for turn in result["turns"]:
@@ -225,7 +238,7 @@ def main(argv=None):
                "stopped": purse.stopped, "model_calls": purse.calls, "calls_without_cost": purse.unknown if paid else None,
                "dollars": round(purse.spent, 4) if paid else None, "limit": limit}
     record = json.dumps({**summary, "conversations": results}, ensure_ascii=False, indent=1)
-    if key and key in record:
+    if any(key and key in record for key in keys):
         raise RuntimeError("The key appeared in the results, so they were not saved")
     folder = ROOT / "tests" / "artifacts"
     folder.mkdir(exist_ok=True)

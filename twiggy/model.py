@@ -1,4 +1,4 @@
-"""Reach an AI model for Genie, through OpenRouter or a local Claude Code."""
+"""Reach an AI model for Genie, through Amazon Bedrock, OpenRouter or a local Claude Code."""
 import asyncio
 import json
 import os
@@ -9,6 +9,7 @@ import tempfile
 import threading
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from twiggy.genie import ModelError
 
@@ -21,6 +22,10 @@ MAX_TOKENS = 4000
 HINTS = {401: ". Check OPENROUTER_API_KEY", 402: ". The OpenRouter account or key has no credit left",
          404: ". Check GENIE_MODEL, and that the privacy settings of the OpenRouter account allow it",
          429: ". The model is busy or the daily limit of the account is reached"}
+BEDROCK = "bedrock/"
+BEDROCK_REGION = "ap-south-1"
+BEDROCK_HINTS = {400: ". Check GENIE_MODEL and BEDROCK_REGION", 403: ". Check BEDROCK_API_KEY and what it may use",
+                 404: ". Check GENIE_MODEL and BEDROCK_REGION", 429: ". The account's Bedrock limit is reached"}
 CLI = "claude-cli/"
 CLI_SECONDS = 30
 CLI_GUIDE = """
@@ -87,23 +92,28 @@ def _watch(command, *, input, cwd, env, timeout, heard):
     return subprocess.CompletedProcess(command[0], process.returncode, last, "")
 
 
-def connect_model(name="", key=""):
+def connect_model(name="", key="", bedrock_key="", region=""):
     """Choose how to reach Genie's model from its name.
 
     Parameters
     ----------
     name : str, optional
         ``claude-cli/`` and a Claude model, such as ``claude-cli/sonnet``, uses the
-        Claude Code program on this computer. Any other name is an OpenRouter
-        model ID, or several separated by commas. The default is ``DEFAULT_MODEL``.
+        Claude Code program on this computer. ``bedrock/`` and a Bedrock model ID uses
+        Amazon Bedrock. Any other name is an OpenRouter model ID, or several separated
+        by commas. The default is ``DEFAULT_MODEL``.
     key : str, optional
-        OpenRouter API key. Claude Code does not need it.
+        OpenRouter API key. The other two do not need it.
+    bedrock_key : str, optional
+        Amazon Bedrock API key.
+    region : str, optional
+        AWS Region for Bedrock. The default is ``BEDROCK_REGION``.
 
     Returns
     -------
     callable or None
-        Model for :func:`twiggy.genie.take_turn`. None if an OpenRouter model has
-        no key.
+        Model for :func:`twiggy.genie.take_turn`. None if the key it needs is
+        missing.
 
     Examples
     --------
@@ -112,9 +122,13 @@ def connect_model(name="", key=""):
     True
     >>> callable(connect_model("some/model", "example-key"))
     True
+    >>> connect_model("bedrock/amazon.nova-lite-v1:0", "example-key") is None
+    True
     """
     if name.startswith(CLI):
         return claude_cli(name.removeprefix(CLI))
+    if name.startswith(BEDROCK):
+        return bedrock(bedrock_key, name.removeprefix(BEDROCK), region or BEDROCK_REGION) if bedrock_key else None
     return openrouter(key, name or DEFAULT_MODEL) if key else None
 
 
@@ -343,4 +357,129 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
         usage = data.get("usage") or {}
         return kept, {field: usage.get(field) for field in ("prompt_tokens", "completion_tokens", "cost")}
     ask.streams = True
+    return ask
+
+
+def _simple_schema(schema):
+    """Reduce a tool's parameters to the part of JSON Schema that Amazon Nova accepts."""
+    fields = {}
+    for name, field in schema.get("properties", {}).items():
+        # "This or null" becomes "this". Every such field may also be left out.
+        kinds = [kind for kind in field.get("anyOf", []) if kind != {"type": "null"}]
+        if len(kinds) == 1:
+            field = {**{key: value for key, value in field.items() if key != "anyOf"}, **kinds[0]}
+        fields[name] = {key: value for key, value in field.items() if (key, value) != ("default", None)}
+    return {"type": "object", "properties": fields, "required": schema.get("required", [])}
+
+
+def _bedrock_messages(messages):
+    """Write a conversation the way Bedrock wants it, where the two sides always alternate."""
+    turns = []
+    for message in messages:
+        text, blocks = message.get("content") or "", []
+        if message["role"] == "tool":
+            blocks.append({"toolResult": {"toolUseId": message["tool_call_id"], "content": [{"text": text}]}})
+        elif text.strip():
+            blocks.append({"text": text})
+        for call in message.get("tool_calls") or []:
+            try:
+                sent = json.loads(call["function"]["arguments"] or "{}")
+            except (TypeError, ValueError):
+                sent = {}
+            blocks.append({"toolUse": {"toolUseId": call["id"], "name": call["function"]["name"],
+                                       "input": sent if isinstance(sent, dict) else {}}})
+        role = "assistant" if message["role"] == "assistant" else "user"
+        if turns and turns[-1]["role"] == role:
+            turns[-1]["content"] += blocks
+        elif blocks:
+            turns.append({"role": role, "content": blocks})
+    return turns
+
+
+def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
+    """Use a model on Amazon Bedrock, such as Amazon Nova, as Genie's model.
+
+    Parameters
+    ----------
+    key : str
+        Amazon Bedrock API key. It is sent only to Bedrock and never appears in an
+        error.
+    name : str
+        Bedrock model ID or inference profile ID with tool support, for example
+        ``amazon.nova-lite-v1:0``.
+    region : str, optional
+        AWS Region that receives the request, for example ``ap-south-1``.
+    transport : httpx2.AsyncBaseTransport or None, optional
+        Replaces the network in tests.
+
+    Returns
+    -------
+    callable
+        Same as :func:`openrouter`, but the reply arrives in one piece. The cost is
+        None, because Bedrock reports only tokens.
+
+    Raises
+    ------
+    ValueError
+        If the model or Region has characters that no such name has.
+
+    Notes
+    -----
+    Every call costs money or AWS credit. Creating the model makes no call. The words
+    that Nova writes between ``<thinking>`` tags are removed.
+
+    Examples
+    --------
+    >>> from twiggy.model import bedrock
+    >>> callable(bedrock("example-key", "amazon.nova-lite-v1:0"))
+    True
+    >>> bedrock("example-key", "amazon.nova-lite-v1:0", "example.com/")
+    Traceback (most recent call last):
+        ...
+    ValueError: BEDROCK_REGION must look like ap-south-1
+    """
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.:-]*", name):
+        raise ValueError("GENIE_MODEL must look like bedrock/amazon.nova-lite-v1:0")
+    if not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-[0-9]", region):
+        raise ValueError("BEDROCK_REGION must look like ap-south-1")
+    address = f"https://bedrock-runtime.{region}.amazonaws.com/model/{quote(name, safe='')}/converse"
+
+    async def ask(messages, tools):
+        """Send one request and check the answer."""
+        import httpx2  # Imported here so that the documentation builds without it.
+
+        body = {"system": [{"text": messages[0]["content"]}], "messages": _bedrock_messages(messages[1:]),
+                # Amazon recommends temperature 0 for calling tools.
+                "inferenceConfig": {"maxTokens": MAX_TOKENS, "temperature": 0}}
+        if tools:
+            body["toolConfig"] = {"tools": [{"toolSpec": {
+                "name": tool["name"], "description": tool["description"],
+                "inputSchema": {"json": _simple_schema(tool["parameters"])}}} for tool in tools]}
+        try:
+            async with asyncio.timeout(CALL_SECONDS), httpx2.AsyncClient(timeout=CALL_SECONDS, transport=transport) as http:
+                response = await http.post(address, json=body, headers={"Authorization": f"Bearer {key}"})
+        except (httpx2.HTTPError, TimeoutError) as error:
+            raise ModelError(f"Bedrock did not answer ({type(error).__name__})", retry=True) from None
+        if response.status_code != 200:
+            # Its message is not repeated, because it may quote the request.
+            raise ModelError(f"Bedrock refused the request ({response.status_code})"
+                             + BEDROCK_HINTS.get(response.status_code, ""),
+                             retry=response.status_code in (408, 424, 429) or response.status_code >= 500)
+        try:
+            data = response.json()
+            if data["stopReason"] not in ("end_turn", "tool_use", "stop_sequence"):
+                raise ModelError(f"The answer stopped early ({data['stopReason']})", retry=True)
+            blocks = data["output"]["message"]["content"]
+            text = "".join(block["text"] for block in blocks if "text" in block)
+            requests = [{"id": str(block["toolUse"]["toolUseId"]), "type": "function", "function": {
+                "name": str(block["toolUse"]["name"]), "arguments": json.dumps(block["toolUse"]["input"])}}
+                for block in blocks if "toolUse" in block]
+            usage = data.get("usage") or {}
+            tokens = {"prompt_tokens": usage.get("inputTokens"), "completion_tokens": usage.get("outputTokens")}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise ModelError("Bedrock sent an incomplete answer", retry=True) from None
+        kept = {"content": re.sub(r"<thinking>.*?(</thinking>|$)", "", text, flags=re.DOTALL).strip() or None}
+        if requests:
+            kept["tool_calls"] = requests
+        return kept, {**tokens, "cost": None}
     return ask

@@ -32,7 +32,7 @@ Give Genie an AI model
 ----------------------
 
 Everything except the chat works without a key. For the chat, choose one of these and
-put it in ``.env``. The command ``uv run python -m twiggy.setup`` asks for both keys.
+put it in ``.env``. The command ``uv run python -m twiggy.setup`` asks for the keys.
 See :doc:`environment`.
 
 **Your own Claude plan.** Docker cannot see the sign-in on your computer, so it needs a
@@ -48,6 +48,9 @@ The token lasts one year and spends your plan, so treat it like a password. It i
 for your own computer. See :doc:`genie`.
 
 **OpenRouter.** Set ``OPENROUTER_API_KEY``, and an OpenRouter model as ``GENIE_MODEL``.
+
+**Amazon Bedrock.** Set ``BEDROCK_API_KEY``, and a ``bedrock/`` model as ``GENIE_MODEL``.
+See :doc:`deploy`.
 
 Without a model the chat answers "Genie has no AI model". If the token is missing or
 expired, Genie says it could not finish, and ``docker compose logs api`` shows
@@ -95,4 +98,4 @@ If something fails
   on another port can be connected to a scripted test server. Use port 8861.
 
 This setup is for one computer. The ``local`` image contains Claude Code, so
-do not deploy it. A public server should use the ``api`` image and PostgreSQL.
+do not deploy it. For a public server see :doc:`deploy`.

@@ -94,6 +94,11 @@ CREATE TABLE IF NOT EXISTS chats (
     turn INTEGER NOT NULL CHECK (turn > 0),
     state TEXT NOT NULL CHECK (json_type(state) = 'object')
 ) STRICT;
+CREATE TABLE IF NOT EXISTS chat_days (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    day INTEGER NOT NULL,
+    messages INTEGER NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS login_attempts (
     email TEXT PRIMARY KEY NOT NULL,
     count INTEGER NOT NULL,

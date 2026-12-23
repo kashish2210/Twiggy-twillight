@@ -5,6 +5,9 @@ Run ``uvicorn twiggy.api:create_app --factory``. The database path comes from
 lists extra browser origins for ``/mcp``, separated by commas.
 ``TWIGGY_STAGE_SECONDS`` sets how long a new order stays in each stage.
 ``GENIE_MODEL`` chooses Genie's model. An OpenRouter model needs ``OPENROUTER_API_KEY``.
+A ``bedrock/`` model needs ``BEDROCK_API_KEY`` and uses ``BEDROCK_REGION``.
+``TWIGGY_DAILY_CHATS`` and ``TWIGGY_DAILY_CHATS_EACH`` limit chat messages in a day, for
+everyone together and for each user.
 """
 import asyncio
 import json
@@ -340,8 +343,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
     ask_model : callable or None, optional
-        Model for :func:`twiggy.genie.take_turn`. Defaults to OpenRouter if
-        ``OPENROUTER_API_KEY`` is set. Without either, chat answers 503.
+        Model for :func:`twiggy.genie.take_turn`. Defaults to the one that
+        ``GENIE_MODEL`` names. If its key is missing, chat answers 503.
 
     Returns
     -------
@@ -351,7 +354,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
     Raises
     ------
     ValueError
-        If ``TWIGGY_STAGE_SECONDS`` is not a number above zero.
+        If ``TWIGGY_STAGE_SECONDS`` is not a number above zero, or a daily limit is
+        not a whole number from 0.
     """
     database = database or os.environ.get("TWIGGY_DATABASE", "").strip() or "twiggy.db"
     bearer = HTTPBearer(auto_error=False)
@@ -359,9 +363,16 @@ def create_app(database=None, clock=time.time, ask_model=None):
     stage_seconds = float(os.environ.get("TWIGGY_STAGE_SECONDS", orders.STAGE_SECONDS))
     if not 0 < stage_seconds < float("inf"):
         raise ValueError("TWIGGY_STAGE_SECONDS must be a number above zero")
+    limits = [os.environ.get("TWIGGY_DAILY_CHATS", "").strip() or "0",
+              os.environ.get("TWIGGY_DAILY_CHATS_EACH", "").strip() or "0"]
+    if not all(re.fullmatch("[0-9]{1,9}", limit) for limit in limits):
+        raise ValueError("TWIGGY_DAILY_CHATS and TWIGGY_DAILY_CHATS_EACH must be whole numbers from 0")
+    limits = [int(limit) for limit in limits]
     if ask_model is None:
         ask_model = model.connect_model(os.environ.get("GENIE_MODEL", "").strip(),
-                                        os.environ.get("OPENROUTER_API_KEY", "").strip())
+                                        os.environ.get("OPENROUTER_API_KEY", "").strip(),
+                                        os.environ.get("BEDROCK_API_KEY", "").strip(),
+                                        os.environ.get("BEDROCK_REGION", "").strip())
     live, working = {}, set()
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
@@ -484,6 +495,11 @@ def create_app(database=None, clock=time.time, ask_model=None):
         with connect() as db:
             return genie.save_chat(db, user_id, turn, state)
 
+    def count_chat(user_id, waiting):
+        """Count a message with its own connection."""
+        with connect() as db:
+            return genie.count_message(db, user_id, clock(), *limits, waiting=waiting)
+
     def recall(user_id, arguments):
         """Look up past orders for Genie, or explain why the arguments are wrong."""
         try:
@@ -500,7 +516,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
         """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
         if ask_model is None:
-            raise HTTPException(503, "Genie has no AI model. Set OPENROUTER_API_KEY, or GENIE_MODEL to claude-cli/sonnet, and restart")
+            raise HTTPException(503, "Genie has no AI model. Set GENIE_MODEL and the key it needs, and restart")
         lock = talking.setdefault(user_id, asyncio.Lock())
         async with lock:
             turn, state = await run_in_threadpool(saved_chat, user_id)
@@ -508,6 +524,9 @@ def create_app(database=None, clock=time.time, ask_model=None):
                 return ChatAnswer(turn=turn, **state["last"]["answer"])
             if body.turn != turn:
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
+            if any(limits) and not await run_in_threadpool(count_chat, user_id, bool(state["pending"])):
+                raise HTTPException(429, "Genie has answered enough messages for today. Please come back tomorrow. "
+                                         "Your cart and orders are safe")
             # Genie is an ordinary MCP client. It uses the public endpoint with the user's own token.
             async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), timeout=30,
                                           headers={"Authorization": f"Bearer {token}"}) as http:

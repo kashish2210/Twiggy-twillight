@@ -67,17 +67,29 @@ Settings
    * - ``OPENROUTER_API_KEY``
      - Asked
      - Genie's AI model through OpenRouter. Give the key a low credit limit.
+   * - ``BEDROCK_API_KEY``
+     - Asked
+     - Genie's AI model through Amazon Bedrock. Use a key that expires.
+   * - ``BEDROCK_REGION``
+     - ``ap-south-1``
+     - AWS Region that receives Bedrock requests.
    * - ``CLAUDE_CODE_OAUTH_TOKEN``
      - Asked
      - Your Claude Code sign-in for ``claude-cli/sonnet`` in :doc:`Docker <docker>`.
        Leave it empty otherwise.
    * - ``GENIE_MODEL``
      - A free model. If empty, ``anthropic/claude-sonnet-5.6``, which is paid
-     - ``claude-cli/sonnet`` for local use, or up to three OpenRouter model IDs. See
-       :doc:`genie`.
+     - ``claude-cli/sonnet`` for local use, a ``bedrock/`` model, or up to three
+       OpenRouter model IDs. See :doc:`genie`.
    * - ``TWIGGY_STAGE_SECONDS``
      - ``30``
      - Seconds in each order stage.
+   * - ``TWIGGY_DAILY_CHATS``
+     - ``0``, no limit
+     - Most chat messages in one day from everyone together. See :doc:`deploy`.
+   * - ``TWIGGY_DAILY_CHATS_EACH``
+     - ``0``, no limit
+     - Most chat messages in one day from one user.
    * - ``TWIGGY_ALLOWED_ORIGINS``
      - Empty
      - Extra browser origins for ``/mcp``, separated by commas.

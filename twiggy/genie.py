@@ -552,6 +552,55 @@ def load_chat(connection, user_id):
     return (row["turn"], json.loads(row["state"])) if row else (0, new_chat())
 
 
+def count_message(connection, user_id, now, limit=0, limit_each=0, waiting=False):
+    """Count one chat message, unless a daily limit is reached.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database with no transaction in progress.
+    user_id : int
+        User ID from :func:`twiggy.accounts.authenticate`, never from input.
+    now : float
+        Unix time in seconds. A day starts at midnight UTC.
+    limit : int, optional
+        Most messages in one day from everyone together. 0 means no limit.
+    limit_each : int, optional
+        Most messages in one day from one user. 0 means no limit.
+    waiting : bool, optional
+        True if a preview waits for this user's yes or no. That answer is counted
+        but never refused.
+
+    Returns
+    -------
+    bool
+        False if the message must be refused. It is not counted then.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_user, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> from twiggy.genie import count_message
+    >>> connection = open_database(":memory:")
+    >>> user = create_user(connection, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> [count_message(connection, user, 0, limit=2) for _ in range(3)]
+    [True, True, False]
+    >>> count_message(connection, user, 0, limit=2, waiting=True), count_message(connection, user, 86400, limit=2)
+    (True, True)
+    >>> connection.close()
+    """
+    day = int(now // 86400)
+    with transaction(connection):
+        total, own = connection.execute(
+            "SELECT coalesce(sum(messages), 0), coalesce(sum(CASE WHEN user_id = ? THEN messages ELSE 0 END), 0) "
+            "FROM chat_days WHERE day = ?", (user_id, day)).fetchone()
+        if not waiting and (0 < limit <= total or 0 < limit_each <= own):
+            return False
+        connection.execute("INSERT INTO chat_days (user_id, day, messages) VALUES (?, ?, 1) ON CONFLICT (user_id) DO UPDATE "
+                           "SET messages = ?, day = excluded.day", (user_id, day, own + 1))
+        return True
+
+
 def save_chat(connection, user_id, turn, state):
     """Save a finished turn, unless another one finished first.
 

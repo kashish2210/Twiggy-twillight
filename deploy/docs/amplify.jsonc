@@ -1,0 +1,9 @@
+{
+  // The manual is built on your computer, so AWS Amplify only has to publish the finished pages.
+  "name": "twiggy-docs",
+  "deploy": {
+    "install": "echo nothing to install",
+    "build": "echo already built",
+    "output_directory": "public"
+  }
+}
