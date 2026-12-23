@@ -51,5 +51,3 @@ test-results/
 *.har
 /docs/_build/
 /docs/_generated/
-/deploy/docs/public/
-/deploy/docs-site.zip

@@ -66,17 +66,14 @@ model calls you give.
 Deploy the manual
 -----------------
 
-Build the pages and put them in one file. Run this in PowerShell from the repository root.
+In the console open **AWS Amplify**, create an app, and connect this GitHub repository and
+its ``main`` branch. Name it ``twiggy-docs``, keep the root directory ``./`` and choose the
+framework **Other**. Do not add a database. If the build settings are not filled in from
+``amplify.jsonc``, copy its install command, build command and output directory,
+``docs/_build/html``.
 
-.. code-block:: console
-
-   docker compose up --build --wait docs
-   docker compose cp docs:/site/. deploy/docs/public
-   tar.exe -a -cf deploy/docs-site.zip -C deploy/docs amplify.jsonc public
-
-In the console open **AWS Amplify**, create an app, choose to upload code, and give it
-``deploy/docs-site.zip``. The install and build commands only print a line. The output
-directory is ``public``. Amplify shows the public address when it is done.
+Every push to ``main`` then checks the examples and publishes the manual again. A failed
+check stops the new version, and the old one stays online.
 
 Deploy the app
 --------------

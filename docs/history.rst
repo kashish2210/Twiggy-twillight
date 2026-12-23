@@ -594,6 +594,8 @@ DOC-026 · Amazon Nova, a daily chat limit and AWS files
   computer with a local certificate: HTTPS, the redirect, and the outside check, 16 of 16.
   With an invented key, Bedrock answered 403 and the server log said what to check. The
   manual build passed.
+  Amplify builds the manual from GitHub with ``amplify.jsonc``. Its build command passed on
+  a clean Amazon Linux container.
 - **Limitations.** Nothing has run on AWS yet. No Amazon model has answered as Genie, so
   its judgement is unknown. Bedrock replies are not shown word by word.
 - **Assistance.** Claude Code wrote the code, tests, server files and documentation. Owner
