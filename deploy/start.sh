@@ -25,7 +25,8 @@ if [ ! -f .env ]; then
   cat > .env.new <<END
 SITE_ADDRESS=$address
 DATABASE_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
-GENIE_MODEL=${GENIE_MODEL:-bedrock/global.amazon.nova-2-lite-v1:0}
+GENIE_MODEL=${GENIE_MODEL:-bedrock/global.anthropic.claude-haiku-5-5}
+GENIE_CHOICES=${GENIE_CHOICES:-bedrock/global.openai.gpt-6-luna,bedrock/global.amazon.nova-2-lite-v1:0}
 BEDROCK_API_KEY=$key
 BEDROCK_REGION=${BEDROCK_REGION:-ap-south-1}
 TWIGGY_DAILY_CHATS=150

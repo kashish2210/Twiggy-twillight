@@ -4,7 +4,7 @@ import { XProvider } from '@ant-design/x';
 import { ControlOutlined } from '@ant-design/icons';
 import { AccountModal } from './Accounts.jsx';
 import { AccountMenu, Brand, ChatPanel, OrderPanel, Sidebar, WorkspaceSettings } from './Panels.jsx';
-import { defaults, percentSizes, pixelAccents, readPreferences } from './preferences.js';
+import { currentModel, defaults, percentSizes, pixelAccents, readPreferences } from './preferences.js';
 import { PixelIcon } from './PixelArt.jsx';
 import { useTracking, useWorkspace } from './useWorkspace.js';
 
@@ -41,6 +41,7 @@ export default function App() {
     motion: preferences.pixelMotion && !reducedMotion, reducedMotion,
     toggleMotion: () => setPreferences(current => ({ ...current, pixelMotion: !current.pixelMotion })),
   };
+  const model = currentModel(work.models, preferences.model);
   const color = pixelAccents[preferences.pixelAccent];
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export default function App() {
     }
     if (!work.profile) return;
     setDraft(current => current.trim() === utterance ? '' : current);
-    void work.send(utterance);
+    void work.send(utterance, false, model);
   }
 
   function openProfile() {
@@ -113,6 +114,7 @@ export default function App() {
     onClear={clearConversation} onProfile={openProfile} onSettings={() => setDrawer('settings')}
     onConnect={() => { setDrawer(null); setCopied(false); setDialog('connect'); }} />;
   const chat = <ChatPanel work={work} draft={draft} setDraft={setDraft} onSend={send}
+    model={model} onModel={next => setPreferences(value => ({ ...value, model: next }))}
     {...animation} inlineTracking={usesDrawers && drawer !== 'order' ? tracking : null}
     showSteps={preferences.showSteps} onTrack={openTracking} />;
   const order = <OrderPanel work={work} tracking={tracking} tab={tab} onTab={setTab} animation={animation}

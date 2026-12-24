@@ -6,6 +6,7 @@ lists extra browser origins for ``/mcp``, separated by commas.
 ``TWIGGY_STAGE_SECONDS`` sets how long a new order stays in each stage.
 ``GENIE_MODEL`` chooses Genie's model. An OpenRouter model needs ``OPENROUTER_API_KEY``.
 A ``bedrock/`` model needs ``BEDROCK_API_KEY`` and uses ``BEDROCK_REGION``.
+``GENIE_CHOICES`` lists more models that people may choose in the chat, separated by commas.
 ``TWIGGY_DAILY_CHATS`` and ``TWIGGY_DAILY_CHATS_EACH`` limit chat messages in a day, for
 everyone together and for each user.
 """
@@ -104,6 +105,14 @@ class ChatMessage(BaseModel):
 
     turn: int = Field(ge=0, description="Finished turns the sender has seen, from the last answer. Start at 0.")
     text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    model: str | None = Field(None, max_length=200, description="An id from /api/models. The default is the first one.")
+
+
+class ModelChoice(BaseModel):
+    """Name one AI model that the chat may use."""
+
+    id: str
+    name: str
 
 
 class PastOrders(BaseModel):
@@ -342,9 +351,10 @@ def create_app(database=None, clock=time.time, ask_model=None):
         SQLite file or PostgreSQL address. Defaults to ``TWIGGY_DATABASE`` or ``twiggy.db``.
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
-    ask_model : callable or None, optional
-        Model for :func:`twiggy.genie.take_turn`. Defaults to the one that
-        ``GENIE_MODEL`` names. If its key is missing, chat answers 503.
+    ask_model : callable, dict or None, optional
+        Model for :func:`twiggy.genie.take_turn`, or several by name, the default
+        first. Defaults to those that ``GENIE_MODEL`` and ``GENIE_CHOICES`` name. One
+        whose key is missing is left out. If none is left, chat answers 503.
 
     Returns
     -------
@@ -369,10 +379,13 @@ def create_app(database=None, clock=time.time, ask_model=None):
         raise ValueError("TWIGGY_DAILY_CHATS and TWIGGY_DAILY_CHATS_EACH must be whole numbers from 0")
     limits = [int(limit) for limit in limits]
     if ask_model is None:
-        ask_model = model.connect_model(os.environ.get("GENIE_MODEL", "").strip(),
-                                        os.environ.get("OPENROUTER_API_KEY", "").strip(),
-                                        os.environ.get("BEDROCK_API_KEY", "").strip(),
-                                        os.environ.get("BEDROCK_REGION", "").strip())
+        others = filter(None, map(str.strip, os.environ.get("GENIE_CHOICES", "").split(",")))
+        models = model.connect_models([os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL, *others],
+                                      os.environ.get("OPENROUTER_API_KEY", "").strip(),
+                                      os.environ.get("BEDROCK_API_KEY", "").strip(),
+                                      os.environ.get("BEDROCK_REGION", "").strip())
+    else:
+        models = ask_model if isinstance(ask_model, dict) else {"default": ask_model}
     live, working = {}, set()
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
@@ -515,8 +528,11 @@ def create_app(database=None, clock=time.time, ask_model=None):
     async def answer_chat(body, caller, tell=None):
         """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
-        if ask_model is None:
+        if not models:
             raise HTTPException(503, "Genie has no AI model. Set GENIE_MODEL and the key it needs, and restart")
+        chosen = next(iter(models)) if body.model is None else body.model
+        if chosen not in models:
+            raise HTTPException(422, "That AI model is not offered here. Choose another one")
         lock = talking.setdefault(user_id, asyncio.Lock())
         async with lock:
             turn, state = await run_in_threadpool(saved_chat, user_id)
@@ -544,10 +560,15 @@ def create_app(database=None, clock=time.time, ask_model=None):
                         return True, result.structured_content
                     tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
                              for tool in (await client.list_tools()).tools] + [MEMORY_TOOL]
-                    answer = await genie.take_turn(call, tools, ask_model, state, body.text, tell)
+                    answer = await genie.take_turn(call, tools, models[chosen], state, body.text, tell)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
             return ChatAnswer(turn=turn + 1, **answer)
+
+    @app.get("/api/models")
+    def list_models(caller: Caller) -> list[ModelChoice]:
+        """List the AI models that Genie can use here, the default first."""
+        return [ModelChoice(id=name, name=model.model_name(name)) for name in models]
 
     @app.post("/api/chat")
     async def chat(body: ChatMessage, caller: Caller) -> ChatAnswer:

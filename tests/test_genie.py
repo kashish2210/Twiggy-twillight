@@ -396,6 +396,45 @@ class Conversation(Chat):
             with mock.patch.dict(os.environ, {"TWIGGY_DAILY_CHATS": wrong}), self.assertRaises(ValueError):
                 create_app(self.path)
 
+    def test_choosing_a_model(self):
+        """Only offered models can be chosen, the first is the default, and no thoughts reach the next model."""
+        first, second = Script(), Script()
+        with TestClient(create_app(self.path, clock=lambda: NOW, ask_model={
+                "claude-cli/sonnet": first, "bedrock/global.openai.gpt-6-luna": second})) as client:
+            self.assertEqual(client.get("/api/models").status_code, 401)
+            offered = client.get("/api/models", headers=self.auth).json()
+            self.assertEqual([one["name"] for one in offered], ["Claude Sonnet on this computer", "GPT-6 Luna"])
+
+            def say(turn, **extra):
+                """Send one message."""
+                return client.post("/api/chat", headers=self.auth, json={"turn": turn, "text": "hi", **extra})
+            self.assertEqual(say(0, model="bedrock/anything-else").status_code, 422)
+            self.assertEqual((first.seen, second.seen), ([], []))
+
+            async def thinking(messages, tools):
+                """Look at the cart with a hidden thought, then answer."""
+                if messages[-1]["role"] == "tool":
+                    self.assertEqual(messages[-2]["thoughts"], ["secret"])
+                    return {"content": "Hello from one."}, {}
+                return {"content": None, "thoughts": ["secret"], "reasoning_details": ["secret"], "tool_calls": [
+                    {"id": "c1", "type": "function", "function": {"name": "view_cart", "arguments": "{}"}}]}, {}
+            with mock.patch.object(Script, "__call__", lambda script, *call: thinking(*call)):
+                self.assertEqual(say(0).json()["reply"], "Hello from one.")
+            second.steps[:] = ["Hello from two."]
+            self.assertEqual(say(1, model=offered[1]["id"]).json()["reply"], "Hello from two.")
+            self.assertEqual((first.seen, len(second.seen)), ([], 1))
+            self.assertIn("view_cart", str(second.seen))
+            self.assertNotIn("secret", str(second.seen))
+
+    def test_choices_come_from_the_settings(self):
+        """A choice without its key is left out, and the first one that works is the default."""
+        haiku, luna = "bedrock/global.anthropic.claude-haiku-5-5", "bedrock/global.openai.gpt-6-luna"
+        settings = {"GENIE_MODEL": "some/model", "GENIE_CHOICES": f" {haiku}, {luna},,{haiku}", "OPENROUTER_API_KEY": ""}
+        for key, expected in (("k", [haiku, luna]), ("", [])):
+            with mock.patch.dict(os.environ, {**settings, "BEDROCK_API_KEY": key}), \
+                    TestClient(create_app(self.path, clock=lambda: NOW)) as client:
+                self.assertEqual([one["id"] for one in client.get("/api/models", headers=self.auth).json()], expected)
+
     def test_no_model_configured(self):
         """Without a key, chat says so and everything else works."""
         with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": " "}), \
@@ -525,9 +564,10 @@ class OpenRouter(unittest.TestCase):
 class Bedrock(unittest.TestCase):
     """Check the request to Amazon Bedrock and every kind of bad answer without a network."""
 
-    def ask(self, handler, messages=({"role": "system", "content": "rules"}, {"role": "user", "content": "hi"}), tools=()):
+    def ask(self, handler, messages=({"role": "system", "content": "rules"}, {"role": "user", "content": "hi"}), tools=(),
+            name="global.amazon.nova-2-lite-v1:0"):
         """Call the model with a fake server."""
-        model = bedrock("secret-key", "global.amazon.nova-2-lite-v1:0", transport=httpx2.MockTransport(handler))
+        model = bedrock("secret-key", name, transport=httpx2.MockTransport(handler))
         return asyncio.run(model(list(messages), list(tools)))
 
     @staticmethod
@@ -591,6 +631,33 @@ class Bedrock(unittest.TestCase):
             self.assertIs(caught.exception.retry, retry, caught.exception)
             self.assertNotIn("secret", str(caught.exception))
         self.assertIsNone(self.ask(lambda _: self.said({"text": "<thinking>only this"}))[0]["content"])
+        for said, hint in (("Operation not allowed", "AWS Support"), ("Bad model", "GENIE_MODEL")):
+            with self.assertRaisesRegex(ModelError, hint):
+                self.ask(lambda _, said=said: httpx2.Response(400, json={"message": said}))
+
+    def test_models_that_think(self):
+        """A thought goes back unchanged with its tool request, is not part of the reply, and no temperature is sent."""
+        answer = [{"reasoningContent": {"reasoningText": {"text": "secret plan", "signature": "s"}}}, {"text": "Looking."},
+                  {"toolUse": {"toolUseId": "t1", "name": "view_cart", "input": {}}}]
+        bodies = []
+
+        def handler(request):
+            """Record the request. Ask for a tool first, then answer."""
+            bodies.append(json.loads(request.content))
+            return self.said(*answer, stop="tool_use") if len(bodies) == 1 else self.said(answer[0], {"text": "Empty."})
+        history = [{"role": "system", "content": "rules"}, {"role": "user", "content": "cart?"}]
+        for name in ("global.anthropic.claude-haiku-5-5", "global.openai.gpt-6-luna"):
+            bodies.clear()
+            message, _ = self.ask(handler, history, name=name)
+            self.assertEqual((message["content"], len(message["tool_calls"])), ("Looking.", 1))
+            last, _ = self.ask(handler, [*history, {"role": "assistant", **message},
+                                         {"role": "tool", "tool_call_id": "t1", "content": "{}"}], name=name)
+            self.assertEqual(last, {"content": "Empty."})
+            self.assertEqual([turn["role"] for turn in bodies[1]["messages"]], ["user", "assistant", "user"])
+            self.assertEqual(bodies[1]["messages"][1]["content"], answer)
+            self.assertNotIn("temperature", bodies[0]["inferenceConfig"])
+        self.ask(handler)
+        self.assertEqual(bodies[-1]["inferenceConfig"]["temperature"], 0)
 
     def test_the_key_goes_only_to_amazon(self):
         """A model or Region name cannot change the address."""

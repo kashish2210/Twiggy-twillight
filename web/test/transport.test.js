@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { events, parseFrame } from '../src/api.js';
-import { defaults, percentSizes, readPreferences } from '../src/preferences.js';
+import { currentModel, defaults, percentSizes, readPreferences } from '../src/preferences.js';
 
 test('SSE parsing preserves event IDs, ignores heartbeats and joins data lines', () => {
   assert.equal(parseFrame(': still following'), null);
@@ -54,4 +54,14 @@ test('invalid colors and blocked storage fall back to the default pixel settings
   const load = saved => readPreferences({getItem: () => JSON.stringify(saved)});
   assert.deepEqual(load({pixel:'false', pixelAccent:'url(example)', pixelMotion:1}), defaults);
   assert.deepEqual(readPreferences({getItem: () => { throw Error('Storage blocked'); }}), defaults);
+});
+
+test('a saved AI model is used only while the server offers it', () => {
+  const models = [{ id:'one', name:'One' }, { id:'two', name:'Two' }];
+  assert.equal(currentModel(models, 'two'), 'two');
+  assert.equal(currentModel(models, 'removed'), 'one');
+  assert.equal(currentModel(models, ''), 'one');
+  assert.equal(currentModel([], 'two'), undefined);
+  assert.equal(readPreferences({ getItem: () => '{"model":"two"}' }).model, 'two');
+  assert.equal(readPreferences({ getItem: () => '{"model":5}' }).model, '');
 });

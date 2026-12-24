@@ -81,6 +81,9 @@ Settings
      - A free model. If empty, ``anthropic/claude-sonnet-5.6``, which is paid
      - ``claude-cli/sonnet`` for local use, a ``bedrock/`` model, or up to three
        OpenRouter model IDs. See :doc:`genie`.
+   * - ``GENIE_CHOICES``
+     - Three ``bedrock/`` models, shown once ``BEDROCK_API_KEY`` is set
+     - More models that people may choose in the chat, separated by commas.
    * - ``TWIGGY_STAGE_SECONDS``
      - ``30``
      - Seconds in each order stage.

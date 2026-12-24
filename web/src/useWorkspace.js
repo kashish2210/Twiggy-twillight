@@ -14,6 +14,7 @@ function readToken() {
 export function useWorkspace() {
   const [token, setToken] = useState(readToken);
   const [profile, setProfile] = useState(null);
+  const [models, setModels] = useState([]);
   const [chat, setChat] = useState(emptyChat);
   const [cart, setCart] = useState(null);
   const [cartError, setCartError] = useState('');
@@ -37,6 +38,7 @@ export function useWorkspace() {
     } catch { /* Session still works in memory. */ }
     setToken(next);
     setProfile(null);
+    setModels([]);
     setChat(emptyChat);
     setCart(null);
     setCartError('');
@@ -70,10 +72,11 @@ export function useWorkspace() {
     if (!token) return;
     const controller = new AbortController();
     const options = { token, signal: controller.signal };
-    Promise.all([json('/api/profile', options), json('/api/chat', options)]).then(([person, history]) => {
+    Promise.all([json('/api/profile', options), json('/api/chat', options), json('/api/models', options)]).then(([person, history, offered]) => {
       if (controller.signal.aborted || active.current !== token) return;
       setProfile(person);
       setChat(history);
+      setModels(offered);
       void refreshCart(token);
     }).catch(error => {
       if (controller.signal.aborted || active.current !== token) return;
@@ -117,9 +120,10 @@ export function useWorkspace() {
     }
   }
 
-  async function send(text, retry = false) {
+  /** Send one message to the chosen model. A retry repeats the same message to the same model. */
+  async function send(text, retry = false, model) {
     const session = active.current;
-    const message = retry ? pending : { turn: chat.turn, text: text.trim() };
+    const message = retry ? pending : { turn: chat.turn, text: text.trim(), ...(model ? { model } : {}) };
     if (!session || !profile || turnRequest.current || !message?.text || (pending && !retry)) return;
     const controller = new AbortController();
     turnRequest.current = controller;
@@ -191,7 +195,7 @@ export function useWorkspace() {
     }
   }
 
-  return { token, profile, cart, cartError, chat, pending, live, loading, working,
+  return { token, profile, models, cart, cartError, chat, pending, live, loading, working,
     problem, setSession, logout, clearChat, send, saveProfile, refreshCart, expire };
 }
 

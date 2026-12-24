@@ -600,3 +600,22 @@ DOC-026 · Amazon Nova, a daily chat limit and AWS files
   its judgement is unknown. Bedrock replies are not shown word by word.
 - **Assistance.** Claude Code wrote the code, tests, server files and documentation. Owner
   review remains open.
+
+DOC-027 · Choose the AI model in the chat
+-----------------------------------------
+
+- **Scope.** ``connect_models`` offers several models, named in ``GENIE_CHOICES``. ``GET
+  /api/models`` lists them, a chat message may name one, and the chat page has an **AI
+  model** list. ``bedrock`` now also fits models that think first, such as Claude Haiku 5.5
+  and GPT-6 Luna: it returns their thoughts while they use tools and sends them no
+  temperature. Thoughts are no longer kept after a turn. The server files now start with
+  Claude Haiku 5.5. Changed :doc:`genie`, :doc:`deploy`, :doc:`environment` and :doc:`web`.
+- **Verification.** The affected and neighbouring Python tests passed on SQLite, with the
+  setup tests run against the committed ``.env.example``, and all 11 web tests. Three stand-in models were
+  chosen on the page, at desktop and phone size, and the choice survived a reload. The
+  manual build passed.
+- **Limitations.** No Bedrock model has answered as Genie yet, so their judgement is unknown.
+  In the first live check AWS refused all three for the owner's new account with "Operation
+  not allowed", which only AWS Support can lift. The server log now says so.
+- **Assistance.** Claude Code chose the three models, and wrote the code, tests and
+  documentation. Owner review remains open.

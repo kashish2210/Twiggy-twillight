@@ -70,6 +70,9 @@ Endpoints
    * - ``GET /api/orders/{order_id}/stream``
      - Yes
      - The order's statuses as they happen. See :doc:`tracking`.
+   * - ``GET /api/models``
+     - Yes
+     - 200 with the AI models that the chat may use. See :doc:`genie`.
    * - ``GET /api/chat``
      - Yes
      - 200 with the caller's conversation.

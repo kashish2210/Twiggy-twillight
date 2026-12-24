@@ -29,13 +29,23 @@ Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` 
    * - ``nvidia/nemotron-3.5-lightning:free``, the default
      - An OpenRouter key
      - A deployment without model costs. OpenRouter limits free requests.
-   * - ``bedrock/global.amazon.nova-2-lite-v1:0``
+   * - ``bedrock/global.anthropic.claude-haiku-5-5``
      - An Amazon Bedrock API key
      - A deployment paid from AWS credit. See :doc:`deploy`. Its replies appear in one
        piece, not word by word.
    * - ``anthropic/claude-sonnet-5.6``
      - An OpenRouter key with credit
      - A paid deployment. Give the key a low credit limit.
+
+To let people choose, name more models in ``GENIE_CHOICES``, separated by commas. The chat
+page then shows an **AI model** list under the message box, with ``GENIE_MODEL`` first. A
+model whose key is missing is not shown. The choice is kept in the browser, and may change
+between messages. The ordering rules stay the same for every model.
+
+.. code-block:: text
+
+   GENIE_MODEL=bedrock/global.anthropic.claude-haiku-5-5
+   GENIE_CHOICES=bedrock/global.openai.gpt-6-luna,bedrock/global.amazon.nova-2-lite-v1:0
 
 Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
@@ -64,7 +74,8 @@ Send a message
 
    {"turn": 0, "text": "one Mysore Masala Dosa from Chaat Hub 1"}
 
-Send this to ``POST /api/chat`` with the user's bearer. The answer has ``turn``,
+Send this to ``POST /api/chat`` with the user's bearer. To use another model than the
+default, add ``model`` with an ``id`` from ``GET /api/models``. The answer has ``turn``,
 ``reply``, ``kind``, ``preview``, ``order``, ``calls`` and ``usage``. Send the
 returned ``turn`` with the next message.
 
@@ -240,6 +251,10 @@ Function reference
 .. currentmodule:: twiggy.model
 
 .. autofunction:: connect_model
+
+.. autofunction:: connect_models
+
+.. autofunction:: model_name
 
 .. autofunction:: openrouter
 

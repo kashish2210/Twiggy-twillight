@@ -1,11 +1,11 @@
 export const defaults = {
   layout: 'balanced', sizes: [18, 56, 26], stacked: [69, 31], stackedNav: [18, 82],
-  density: 'comfortable', showSteps: true, pixelAccent: 'apricot', pixelMotion: true,
+  density: 'comfortable', showSteps: true, pixelAccent: 'apricot', pixelMotion: true, model: '',
 };
 
 export const pixelAccents = { apricot: '#ffad65', lime: '#c3ee80', lilac: '#c8adff', aqua: '#7ce4db' };
 
-/** Restore layout and pixel preferences only. Legacy themes and unknown keys are dropped on the next save. */
+/** Restore layout, pixel and AI model preferences only. Legacy themes and unknown keys are dropped on the next save. */
 export function readPreferences(storage) {
   try {
     const saved = JSON.parse(storage.getItem('twiggy.ui.v1') || '{}');
@@ -26,10 +26,16 @@ export function readPreferences(storage) {
     for (const key of ['showSteps', 'pixelMotion']) {
       if (typeof saved[key] === 'boolean') result[key] = saved[key];
     }
+    if (typeof saved.model === 'string') result.model = saved.model;
     return result;
   } catch {
     return { ...defaults };
   }
+}
+
+/** Use the saved model only while the server still offers it. Otherwise use the server's default. */
+export function currentModel(models, saved) {
+  return (models.find(model => model.id === saved) || models[0])?.id;
 }
 
 /** Store panel ratios in percentages so the layout can reopen on a different display. */

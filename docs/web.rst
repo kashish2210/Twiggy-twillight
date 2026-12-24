@@ -44,6 +44,13 @@ the narrow-screen layout move the supporting panels into drawers. Use
 visible tool activity, or resize a panel with the labeled sliders. Changes
 persist in this browser. **Reset workspace** restores the defaults.
 
+Choose the AI model
+-------------------
+
+If the server offers more than one model, **AI model** under the message box chooses the
+one for your next message. This browser remembers it. If the server stops offering it, the
+page returns to the server's default. See :doc:`genie`.
+
 Play with the pixel bowl
 ------------------------
 

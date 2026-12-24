@@ -3,7 +3,7 @@ Put it on AWS
 
 The manual and the app are two separate deployments. The manual is a set of finished
 pages on AWS Amplify. The app runs on one small Amazon Lightsail server, with Genie using
-an Amazon Nova model through Amazon Bedrock.
+models through Amazon Bedrock.
 
 .. list-table::
    :header-rows: 1
@@ -19,49 +19,52 @@ an Amazon Nova model through Amazon Bedrock.
      - Lightsail, Linux, 2 GB
      - $12 a month
    * - Genie's model
-     - Bedrock, for example Nova 2 Lite
+     - Bedrock, by default Claude Haiku 5.5
      - By use. See `Limit the cost`_.
 
 .. note::
 
    The server files were rehearsed on one computer with a local certificate. They have not
-   yet run on AWS, and no Amazon model has answered as Genie yet.
+   yet run on AWS, and no Bedrock model has answered as Genie yet.
 
 Create a Bedrock key
 --------------------
 
-1. In the AWS console open **Amazon Bedrock**, then a chat playground. Choose Amazon
-   **Nova 2 Lite** and send "hello". This shows that the account may use the model.
+1. In the AWS console open **Amazon Bedrock**, then **Workbench**. Send "hello" to each
+   model in the table below. This shows that the account may use it.
 2. Open **API keys**, then **Long-term API keys**, and generate one that expires in 90 days
    or less. Copy it once and treat it like a password.
 
-If an AWS project refuses Nova 2 Lite, try another model. The name goes after ``bedrock/``
-in ``GENIE_MODEL``.
+The start command offers these three in the chat, the first one as the default. If AWS
+refuses one, remove it from ``GENIE_MODEL`` or ``GENIE_CHOICES`` in ``deploy/.env``.
 
 .. list-table::
    :header-rows: 1
    :widths: 24 50 26
 
    * - Model
-     - ``GENIE_MODEL``
-     - ``BEDROCK_REGION``
-   * - Nova 2 Lite
+     - Name
+     - Price for a million tokens, in and out
+   * - Claude Haiku 5.5
+     - ``bedrock/global.anthropic.claude-haiku-5-5``
+     - $0.10 and $0.50
+   * - GPT-6 Luna
+     - ``bedrock/global.openai.gpt-6-luna``
+     - $0.10 and $0.50
+   * - Amazon Nova 2 Lite
      - ``bedrock/global.amazon.nova-2-lite-v1:0``
-     - ``ap-south-1``
-   * - Nova Pro
-     - ``bedrock/apac.amazon.nova-pro-v1:0``
-     - ``ap-south-1``
-   * - Nova Lite
-     - ``bedrock/amazon.nova-lite-v1:0``
-     - ``us-east-1``
+     - $0.35 and $2.95
 
-Test the model on your computer before you deploy. Put the three settings in ``.env`` and
+These were the prices from Mumbai in December 2026. Only Nova is made by Amazon. The others
+are sold through AWS Marketplace, so AWS may ask for a payment method.
+
+Test the model on your computer before you deploy. Put the key in ``.env`` and
 run the small conversation check. It spends AWS credit, and stops after the number of
 model calls you give.
 
 .. code-block:: console
 
-   uv run --env-file .env python -m tests.live_check --model bedrock/global.amazon.nova-2-lite-v1:0 --bedrock-calls 100
+   uv run --env-file .env python -m tests.live_check --model bedrock/global.anthropic.claude-haiku-5-5 --bedrock-calls 100
 
 Deploy the manual
 -----------------
@@ -137,7 +140,9 @@ Update, stop and remove
 
 - **Change a setting.** Edit ``deploy/.env`` with ``sudo nano`` and run the start command.
 - **See what is wrong.** ``sudo docker compose -f deploy/compose.yaml logs api``. "Bedrock
-  refused the request (403)" means the key is wrong, expired or may not use the model.
+  refused the request (403)" means the key is wrong, expired or may not use the model. "AWS
+  does not let this account run models yet" is a restriction that AWS puts on some
+  accounts. Only AWS Support can lift it.
 - **Back up.** Take a snapshot of the instance in Lightsail. It holds the database and the
   secrets.
 - **Stop paying.** A stopped instance still costs money. Delete the instance, its static IP

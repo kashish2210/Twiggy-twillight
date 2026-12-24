@@ -26,6 +26,12 @@ BEDROCK = "bedrock/"
 BEDROCK_REGION = "ap-south-1"
 BEDROCK_HINTS = {400: ". Check GENIE_MODEL and BEDROCK_REGION", 403: ". Check BEDROCK_API_KEY and what it may use",
                  404: ". Check GENIE_MODEL and BEDROCK_REGION", 429: ". The account's Bedrock limit is reached"}
+# Amazon's words for an account that may not run any model. Its other messages are never repeated.
+BEDROCK_BLOCKED = "Operation not allowed"
+# How the chat page names the models that were chosen for it.
+NAMES = {"anthropic.claude-haiku-5-5": "Claude Haiku 5.5", "openai.gpt-6-luna": "GPT-6 Luna",
+         "amazon.nova-2-lite": "Amazon Nova 2 Lite", "amazon.nova-lite": "Amazon Nova Lite",
+         "amazon.nova-pro": "Amazon Nova Pro"}
 CLI = "claude-cli/"
 CLI_SECONDS = 30
 CLI_GUIDE = """
@@ -130,6 +136,62 @@ def connect_model(name="", key="", bedrock_key="", region=""):
     if name.startswith(BEDROCK):
         return bedrock(bedrock_key, name.removeprefix(BEDROCK), region or BEDROCK_REGION) if bedrock_key else None
     return openrouter(key, name or DEFAULT_MODEL) if key else None
+
+
+def connect_models(names, *keys):
+    """Connect every model that people may choose in the chat.
+
+    Parameters
+    ----------
+    names : iterable of str
+        Names for :func:`connect_model`, the default first. Repeated names count once.
+    *keys : str
+        Its other arguments, in the same order.
+
+    Returns
+    -------
+    dict
+        Model by name, in the given order. A model whose key is missing is left out.
+
+    Examples
+    --------
+    >>> from twiggy.model import connect_models
+    >>> names = ["some/model", "bedrock/amazon.nova-lite-v1:0", "bedrock/amazon.nova-lite-v1:0"]
+    >>> list(connect_models(names, "", "example-key"))
+    ['bedrock/amazon.nova-lite-v1:0']
+    >>> connect_models(names)
+    {}
+    """
+    models = {name: connect_model(name, *keys) for name in names}
+    return {name: ask for name, ask in models.items() if ask is not None}
+
+
+def model_name(name):
+    """Give a model's short name for the chat page.
+
+    Parameters
+    ----------
+    name : str
+        Name for :func:`connect_model`.
+
+    Returns
+    -------
+    str
+        A known product name, or else the end of the model ID.
+
+    Examples
+    --------
+    >>> from twiggy.model import model_name
+    >>> model_name("bedrock/global.anthropic.claude-haiku-5-5"), model_name("claude-cli/sonnet")
+    ('Claude Haiku 5.5', 'Claude Sonnet on this computer')
+    >>> model_name("some/new-model:free")
+    'new-model:free'
+    """
+    if name.startswith(CLI):
+        return f"Claude {name.removeprefix(CLI).title()} on this computer"
+    short = name.split(",")[0].strip().rpartition("/")[2]
+    plain = re.sub(r"^(global|apac|us|eu|in|jp|au|ca)\.", "", short)
+    return next((label for start, label in NAMES.items() if plain.startswith(start)), short)
 
 
 def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
@@ -377,6 +439,10 @@ def _bedrock_messages(messages):
     turns = []
     for message in messages:
         text, blocks = message.get("content") or "", []
+        if message.get("thoughts"):
+            # A model that thinks must get its own answer back unchanged while it uses tools.
+            turns.append({"role": "assistant", "content": message["thoughts"]})
+            continue
         if message["role"] == "tool":
             blocks.append({"toolResult": {"toolUseId": message["tool_call_id"], "content": [{"text": text}]}})
         elif text.strip():
@@ -397,7 +463,7 @@ def _bedrock_messages(messages):
 
 
 def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
-    """Use a model on Amazon Bedrock, such as Amazon Nova, as Genie's model.
+    """Use a model on Amazon Bedrock, such as Claude Haiku or Amazon Nova, as Genie's model.
 
     Parameters
     ----------
@@ -426,7 +492,9 @@ def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
     Notes
     -----
     Every call costs money or AWS credit. Creating the model makes no call. The words
-    that Nova writes between ``<thinking>`` tags are removed.
+    that Nova writes between ``<thinking>`` tags are removed. Claude and GPT models think
+    first. That part of a tool request is kept as ``thoughts``, because the model must get
+    it back unchanged in the same turn. It is never shown.
 
     Examples
     --------
@@ -449,8 +517,10 @@ def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
         import httpx2  # Imported here so that the documentation builds without it.
 
         body = {"system": [{"text": messages[0]["content"]}], "messages": _bedrock_messages(messages[1:]),
-                # Amazon recommends temperature 0 for calling tools.
-                "inferenceConfig": {"maxTokens": MAX_TOKENS, "temperature": 0}}
+                "inferenceConfig": {"maxTokens": MAX_TOKENS}}
+        if "amazon.nova" in name:
+            # Amazon recommends this for calling tools. Newer Claude models refuse any temperature.
+            body["inferenceConfig"]["temperature"] = 0
         if tools:
             body["toolConfig"] = {"tools": [{"toolSpec": {
                 "name": tool["name"], "description": tool["description"],
@@ -462,8 +532,10 @@ def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
             raise ModelError(f"Bedrock did not answer ({type(error).__name__})", retry=True) from None
         if response.status_code != 200:
             # Its message is not repeated, because it may quote the request.
-            raise ModelError(f"Bedrock refused the request ({response.status_code})"
-                             + BEDROCK_HINTS.get(response.status_code, ""),
+            hint = BEDROCK_HINTS.get(response.status_code, "")
+            if response.status_code == 400 and f'"{BEDROCK_BLOCKED}"' in response.text:
+                hint = ". AWS does not let this account run models yet. Ask AWS Support to lift the restriction"
+            raise ModelError(f"Bedrock refused the request ({response.status_code})" + hint,
                              retry=response.status_code in (408, 424, 429) or response.status_code >= 500)
         try:
             data = response.json()
@@ -481,5 +553,7 @@ def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
         kept = {"content": re.sub(r"<thinking>.*?(</thinking>|$)", "", text, flags=re.DOTALL).strip() or None}
         if requests:
             kept["tool_calls"] = requests
+            if any("reasoningContent" in block for block in blocks):
+                kept["thoughts"] = blocks
         return kept, {**tokens, "cost": None}
     return ask

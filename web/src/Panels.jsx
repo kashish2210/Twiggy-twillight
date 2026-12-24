@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useRef } from 'react';
-import { Alert, Badge, Button, Dropdown, Input, Segmented, Skeleton, Slider, Switch, Tooltip } from 'antd';
+import { Alert, Badge, Button, Dropdown, Input, Segmented, Select, Skeleton, Slider, Switch, Tooltip } from 'antd';
 import { Bubble, Conversations, Prompts, Sender, ThoughtChain } from '@ant-design/x';
 import { CheckOutlined, EllipsisOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { diets, prompts, stages } from './content.js';
@@ -94,7 +94,7 @@ function FinalCard({ answer, disabled, send, onTrack, inlineTracking, animation 
 
 /** Display streamed chat, pixel reactions and an input that submits only explicit user replies. */
 export const ChatPanel = forwardRef(function ChatPanel({
-  work, draft, setDraft, onSend, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking,
+  work, draft, setDraft, onSend, model, onModel, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking,
 }, ref) {
   const scroll = useRef(null);
   const bottom = useRef(null);
@@ -150,7 +150,11 @@ export const ChatPanel = forwardRef(function ChatPanel({
           placeholder="Try “find me something spicy under ₹300”"
           maxLength={1000} autoSize={{minRows:2,maxRows:5}} />
       </div>
-      <div className="composer-foot"><PixelIcon name="shield" /> Orders require your approval
+      <div className="composer-foot">
+        {work.models.length > 1 && <Select className="model-picker" size="small" variant="borderless" aria-label="AI model"
+          value={model} onChange={onModel} disabled={work.working || Boolean(work.pending)} popupMatchSelectWidth={false}
+          options={work.models.map(({ id, name }) => ({ value: id, label: name }))} />}
+        <span className="approval-note"><PixelIcon name="shield" /> Orders require your approval</span>
         {hasChat && <MotionButton {...animation} />}
       </div>
     </div>

@@ -518,6 +518,10 @@ async def take_turn(call, tools, model, state, text, tell=None):
             state["pending"] = None
             turn.draft.drop()
             answer = await turn.failed()
+    for said in spoken:
+        # Hidden thoughts fit only this turn and the model that had them. The next turn may use another one.
+        said.pop("thoughts", None)
+        said.pop("reasoning_details", None)
     spoken.append({"role": "assistant", "content": answer["reply"]})
     state["turns"] = [*state["turns"], spoken][-KEPT_TURNS:]
     state["last"] = {"text": text, "answer": answer}

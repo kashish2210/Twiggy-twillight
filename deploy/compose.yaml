@@ -35,6 +35,7 @@ services:
     environment:
       TWIGGY_DATABASE: &database postgresql://postgres:${DATABASE_PASSWORD:?Run deploy/start.sh}@db:5432/postgres
       GENIE_MODEL: ${GENIE_MODEL:?Run deploy/start.sh}
+      GENIE_CHOICES: ${GENIE_CHOICES:-}
       BEDROCK_API_KEY: ${BEDROCK_API_KEY:-}
       BEDROCK_REGION: ${BEDROCK_REGION:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
