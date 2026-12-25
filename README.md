@@ -15,6 +15,26 @@ Say "something spicy under ₹300, no peanuts, I'm vegetarian" to Genie, Twiggy'
 
 Orders are simulated. No restaurant is contacted and no money moves.
 
+## For judges
+
+Use **`https://15-207-133-118.sslip.io`** as the base URL for automated tests. Both endpoints run on Lightsail. You can test the tools without signing in to the web app or supplying an AI provider key.
+
+1. **Create a test user.** Send a JSON profile to `POST /api/eval/token`. Each request creates a fresh user with a separate cart and order history.
+
+   ```sh
+   curl -fsS https://15-207-133-118.sslip.io/api/eval/token \
+     -H 'Content-Type: application/json' \
+     -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+   ```
+
+   The response is `{"token":"..."}`. Keep the same token throughout one ordering task. Request a new one for each independent test.
+
+2. **Connect MCP Inspector or your test client.** Choose **Streamable HTTP**, set the URL to `https://15-207-133-118.sslip.io/mcp` and send `Authorization: Bearer <token>` on every request. Replace `<token>` with the returned value.
+
+3. **Verify the connection.** List tools to see [all eight MCP tools](#mcp-features). Call `view_cart` with `{}` and expect an empty cart for a fresh user. With the sample profile, `add_to_cart` with `{"dish_id":"D0010"}` should refuse the peanut-containing dish and leave the cart empty.
+
+4. **Test checkout.** Add an eligible dish, call `preview_order` and review the total. After approval, pass the returned `confirmation_id` to `place_order`. Above ₹2,000, the first approval returns a second ID. Confirm again with that ID to place the order.
+
 ## How it works
 
 ```mermaid
@@ -84,13 +104,7 @@ The [MCP guide](docs/mcp.rst) describes every feature, argument and refusal.
 
 ### Connect your own AI assistant
 
-1. Get a test token. Each call creates a new user with this profile.
-
-   ```console
-   curl -X POST https://15-207-133-118.sslip.io/api/eval/token -H "Content-Type: application/json" -d "{\"diet\":\"veg\",\"allergens\":[\"peanut\"],\"city\":\"Bengaluru\",\"budget\":500}"
-   ```
-
-   `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. The answer is `{"token": "..."}`.
+1. [Get a test token](#for-judges) for your profile. Choose `veg`, `jain`, `eggetarian` or `nonveg` for `diet`.
 
 2. Save this as `twiggy-mcp.json`, and put the token in the environment variable `TWIGGY_MCP_TOKEN`.
 
