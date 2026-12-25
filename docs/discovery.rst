@@ -24,10 +24,12 @@ All filters are optional. The saved diet and allergens always apply. See
      - One of the catalogue's cuisines. An unknown one is an error that lists them.
    * - ``dish_name``, ``restaurant_name``
      - Words that must all appear, in any order. Numbers must match exactly, so
-       "Spice House 7" does not find "Spice House 77".
+       "Spice House 7" does not find "Spice House 77". A name of only symbols or
+       emoji is an error, so it never lists the whole menu by mistake.
    * - ``max_price``
      - Highest price for one serving, inclusive. "Under ₹300" is 299 and "at most
-       ₹300" is 300. Without it the saved budget applies.
+       ₹300" is 300. Without it the saved budget applies. A number above
+       ₹10,000,000 counts as ₹10,000,000.
    * - ``min_rating``
      - Lowest restaurant rating, inclusive. Dish ratings are not filtered.
    * - ``min_spice``, ``max_spice``

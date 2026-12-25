@@ -89,7 +89,7 @@ class Fictional(unittest.TestCase):
     def test_names(self):
         """Words match in any order from their start. Numbers match only exactly."""
         for text, expected in (("biryani", 1), ("BIRYANIS egg", 1), ("bir", 1), ("", 1), ("gg", 0),
-                               ("egg curry", 0), ("%", 1), ("_", 0)):
+                               ("egg curry", 0), ("  ", 1), ("_", 0), ("\U0001f355 biryani", 1)):
             with self.subTest(dish=text):
                 self.assertEqual(self.find([self.venue], [self.dish], dish_name=text)["total_dishes"], expected)
         for text, expected in (("spice house", 1), ("Spice House 77", 1), ("Spice House 7", 0),
@@ -99,6 +99,21 @@ class Fictional(unittest.TestCase):
                                            restaurant_name=text)["total_dishes"], expected)
         veggie = [{**self.dish, "name": "Veggie Bowl"}]
         self.assertEqual(self.find([self.venue], veggie, dish_name="egg")["total_dishes"], 0)
+
+    def test_name_without_words(self):
+        """A name of only symbols is refused, because ignoring it would offer every dish."""
+        for field in ("dish_name", "restaurant_name"):
+            for text in ("\U0001f355", "%", ".*(", " ?! "):
+                with self.subTest(field=field, text=text), self.assertRaisesRegex(search.SearchError, field):
+                    self.find([self.venue], [self.dish], **{field: text})
+
+    def test_huge_price_limit(self):
+        """A limit that no database number can hold finds everything and is reported as applied."""
+        for limit in (10_000_001, 2**63, 10**30):
+            with self.subTest(limit):
+                found = self.find([self.venue], [self.dish], max_price=limit)
+                self.assertEqual((found["total_dishes"], found["max_price"], found["price_limit_source"]),
+                                 (1, 10_000_000, "request"))
 
     def test_order_and_pages(self):
         """Sorting covers all matches before paging, and pages never repeat or skip."""
@@ -253,6 +268,10 @@ class OriginalData(unittest.TestCase):
                           {"diet": "vegan"}):
             with self.subTest(arguments):
                 self.assertTrue(self.call(profile, **arguments)["isError"])
+        refused = self.call(profile, dish_name="\U0001f355")
+        self.assertTrue(refused["isError"])
+        self.assertIn("dish_name: use letters or numbers", refused["content"][0]["text"])
+        self.assertEqual(self.call(profile, max_price=10**30)["structuredContent"]["max_price"], 10_000_000)
         found = self.call(profile, diet="nonveg", exclude_allergens=["milk"])["structuredContent"]
         self.assertEqual((found["diets"], found["allergens"]), (["nonveg", "veg"], ["dairy", "peanut"]))
         self.assertEqual((found["max_price"], found["price_limit_source"]), (500, "saved budget"))

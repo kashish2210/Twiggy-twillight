@@ -717,3 +717,19 @@ DOC-032 · Architecture articles and a new README
 - **Limitations.** The public API answered 502 while this was written, so its MCP address
   was not tested. The articles describe the code of this revision and must change with it.
 - **Assistance.** Claude Code wrote the articles, diagrams and README. Owner review remains open.
+
+DOC-033 · Names without words and very large limits
+---------------------------------------------------
+
+- **Scope.** A dish or restaurant name of only symbols or emoji is now refused by
+  ``search_restaurants`` and Genie's ``past_orders``. Before, the name was ignored and every
+  dish was listed. ``max_price`` and ``max_total`` above ₹10,000,000 now count as ₹10,000,000.
+  Before, a number too large for the database failed without a reason. Changed
+  :doc:`discovery` and :doc:`cart`.
+- **Verification.** The new tests failed before the change and pass after it, on SQLite and
+  PostgreSQL. About seventy unusual requests were also sent to a local server with the official
+  MCP client on both databases.
+- **Limitations.** A name in a script other than Latin finds nothing, because the menu has only
+  Latin names. The public server was not tested.
+- **Assistance.** Claude Code found the problems and wrote the change and tests. Owner review
+  remains open.

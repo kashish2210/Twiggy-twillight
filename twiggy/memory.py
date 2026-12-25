@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from twiggy.accounts import get_profile
 from twiggy.cart import _dishes
 from twiggy.eligibility import combine_restrictions, dish_conflicts
-from twiggy.search import _name_matches
+from twiggy.search import _check_name, _name_matches
 
 READ_ORDERS = 50
 SHOWN_ORDERS = 5
@@ -46,6 +46,8 @@ def past_orders(connection, user_id, *, restaurant_name=None, diet=None, allerge
     ------
     twiggy.accounts.AccountError
         If an extra diet or allergen is unknown.
+    twiggy.search.SearchError
+        If the restaurant name has no letters or numbers.
 
     Notes
     -----
@@ -83,6 +85,7 @@ def past_orders(connection, user_id, *, restaurant_name=None, diet=None, allerge
     ['Poha is not allowed for this user (allergen: peanut)']
     >>> connection.close()
     """
+    _check_name("restaurant_name", restaurant_name)
     profile = get_profile(connection, user_id)
     limits = combine_restrictions(profile, diet=diet, allergens=allergens)
     groups = {}

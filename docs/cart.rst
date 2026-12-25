@@ -51,7 +51,8 @@ Limits stay with the cart
 
 ``diet``, ``exclude_allergens`` and ``max_total`` apply to every later edit, even
 after the cart is emptied. A diet or allergen can only be tightened. A new
-``max_total`` replaces the old one. ``replace_cart`` starts with only the saved
+``max_total`` replaces the old one. A number above ₹10,000,000 is stored as
+₹10,000,000. ``replace_cart`` starts with only the saved
 profile.
 
 Read the cart

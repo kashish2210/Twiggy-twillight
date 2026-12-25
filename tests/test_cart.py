@@ -150,6 +150,12 @@ class Rules(unittest.TestCase):
         self.assert_refused("negative", "D1", max_total=-1)
         self.assertEqual(self.edit("D1", max_total=200)["total"], 200)
 
+    def test_huge_order_limit(self):
+        """A limit that no database number can hold is stored as the highest one."""
+        for limit in (10_000_001, 2**63, 10**30):
+            with self.subTest(limit):
+                self.assertEqual(self.edit("D1", max_total=limit)["max_total"], 10_000_000)
+
     def test_saved_budget_is_a_notice(self):
         """Going above the saved budget is reported, never hidden and never refused."""
         self.user = self.new_user(budget=200)

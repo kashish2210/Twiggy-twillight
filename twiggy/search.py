@@ -3,6 +3,7 @@ import json
 import math
 import re
 
+from twiggy.accounts import MAX_BUDGET
 from twiggy.eligibility import dish_conflicts
 
 EARTH_RADIUS_KM = 6371
@@ -58,6 +59,12 @@ def _words(text):
     return re.findall(r"\w+", re.sub(r"['’]s\b", "", text.casefold()))
 
 
+def _check_name(field, text):
+    """Refuse a name of only symbols or emoji. Ignoring it would find everything."""
+    if text and text.strip() and not _words(text):
+        raise SearchError(f"{field}: use letters or numbers from the name")
+
+
 def _name_matches(name, wanted):
     """Match every wanted word to the start of a word in the name.
 
@@ -88,10 +95,11 @@ def search_restaurants(connection, profile, restrictions, *, cuisine=None, dish_
     cuisine : str or None, optional
         Restaurant cuisine, ignoring letter case.
     dish_name, restaurant_name : str or None, optional
-        Words that must all appear in the name. Numbers must match exactly.
+        Words that must all appear in the name. Numbers must match exactly. A
+        blank name is no filter, but a name of only symbols is refused.
     max_price : int or None, optional
         Highest price for one serving in rupees, inclusive. Omit to use the
-        saved budget.
+        saved budget. A number above ₹10,000,000 counts as ₹10,000,000.
     min_rating : float, optional
         Lowest restaurant rating, inclusive.
     min_spice, max_spice : int, optional
@@ -114,7 +122,8 @@ def search_restaurants(connection, profile, restrictions, *, cuisine=None, dish_
     Raises
     ------
     SearchError
-        If the cuisine is unknown or the spice range is reversed.
+        If the cuisine is unknown, the spice range is reversed or a name has no
+        letters or numbers.
 
     Notes
     -----
@@ -146,13 +155,16 @@ def search_restaurants(connection, profile, restrictions, *, cuisine=None, dish_
     """
     if min_spice > max_spice:
         raise SearchError("min_spice cannot be above max_spice")
+    _check_name("dish_name", dish_name)
+    _check_name("restaurant_name", restaurant_name)
     if cuisine is not None:
         known = [row[0] for row in connection.execute(
             "SELECT DISTINCT cuisine FROM restaurants ORDER BY cuisine")]
         cuisine = next((name for name in known if name.casefold() == cuisine.strip().casefold()), None)
         if cuisine is None:
             raise SearchError("cuisine: use " + ", ".join(known))
-    price_limit = profile["budget"] if max_price is None else max_price
+    # A database cannot compare numbers of any size, and no dish costs more than this.
+    price_limit = profile["budget"] if max_price is None else min(max_price, MAX_BUDGET)
     here = profile["lat"], profile["lng"]
 
     matches = []

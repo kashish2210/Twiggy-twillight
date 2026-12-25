@@ -37,7 +37,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
-from twiggy import accounts, amazon, genie, mcp_server, memory, model, orders
+from twiggy import accounts, amazon, genie, mcp_server, memory, model, orders, search
 from twiggy.database import open_database, serve_database, transaction
 
 LOG = logging.getLogger("twiggy.api")
@@ -629,7 +629,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
                                                 diet=wanted.diet, allergens=wanted.exclude_allergens)
         except ValidationError as error:
             return False, "; ".join(".".join(map(str, item["loc"])) + ": " + item["msg"] for item in error.errors())
-        except accounts.AccountError as error:
+        except (accounts.AccountError, search.SearchError) as error:
             return False, str(error)
 
     def available(name):

@@ -5,7 +5,7 @@ the cart exactly as it was. Prices always come from the catalogue.
 """
 import json
 
-from twiggy.accounts import get_profile, normalize_allergens
+from twiggy.accounts import MAX_BUDGET, get_profile, normalize_allergens
 from twiggy.database import transaction
 from twiggy.eligibility import combine_restrictions, dish_conflicts
 from twiggy.search import travel_minutes
@@ -191,7 +191,7 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
         They stay with the cart for every later edit.
     max_total : int or None, optional
         Highest cart total in rupees, inclusive. It stays with the cart until a
-        new value is given.
+        new value is given. A number above ₹10,000,000 is stored as ₹10,000,000.
 
     Returns
     -------
@@ -251,7 +251,7 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
             limits, before = {"diets": [], "allergens": [], "max_total": None}, {}
         limits = {"diets": sorted({*limits["diets"], *([diet] if diet is not None else [])}),
                   "allergens": sorted({*limits["allergens"], *normalize_allergens(allergens)}),
-                  "max_total": limits["max_total"] if max_total is None else max_total}
+                  "max_total": limits["max_total"] if max_total is None else min(max_total, MAX_BUDGET)}
         combine_restrictions(profile, diet=diet)
         rules = _all_limits(profile, limits)
 

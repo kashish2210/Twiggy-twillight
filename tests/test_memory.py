@@ -13,6 +13,7 @@ from twiggy.cart import edit_cart
 from twiggy.database import open_database, transaction
 from twiggy.memory import past_orders
 from twiggy.orders import cancel_order, place_order
+from twiggy.search import SearchError
 
 USUAL = ("past_orders", {})
 
@@ -101,6 +102,13 @@ class Rules(unittest.TestCase):
         for name, expected in (("meera's", ["R1"]), ("Spice House 7", ["R2"]), ("Spice House 77", []), (None, ["R2", "R1"])):
             found = past_orders(self.db, self.user, restaurant_name=name)
             self.assertEqual([entry["restaurant"]["id"] for entry in found["orders"]], expected)
+
+    def test_restaurant_name_without_words(self):
+        """A name of only symbols is refused, with or without past orders."""
+        for _ in range(2):
+            with self.assertRaisesRegex(SearchError, "restaurant_name"):
+                past_orders(self.db, self.user, restaurant_name="\U0001f355")
+            self.order(("D1", 1))
 
     def test_users_are_separate_and_nothing_private_is_told(self):
         """Another user sees nothing, and an entry holds no address or merchant description."""
@@ -192,7 +200,8 @@ class InTheChat(test_genie.Chat):
 
     def test_wrong_arguments_are_refused(self):
         """The model cannot name a user, and a bad argument is explained."""
-        for arguments in ({"user_id": 1}, {"diet": "keto"}, {"exclude_allergens": ["gold"]}, {"restaurant_name": 5}):
+        for arguments in ({"user_id": 1}, {"diet": "keto"}, {"exclude_allergens": ["gold"]}, {"restaurant_name": 5},
+                          {"restaurant_name": "\U0001f355"}):
             answer = self.say("the usual", ("past_orders", arguments), "Sorry.")
             self.assertFalse(answer["calls"][-1]["ok"], arguments)
             self.assertTrue(answer["calls"][-1]["note"])
