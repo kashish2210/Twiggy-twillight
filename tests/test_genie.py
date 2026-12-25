@@ -396,6 +396,41 @@ class Conversation(Chat):
             with mock.patch.dict(os.environ, {"TWIGGY_DAILY_CHATS": wrong}), self.assertRaises(ValueError):
                 create_app(self.path)
 
+    def test_demo_ends(self):
+        """A demo has three answers. A failed one is free, and signing up continues the same chat and cart."""
+        script = Script()
+        person = {"diet": "veg", "allergens": [], "city": "Bengaluru"}
+        with TestClient(create_app(self.path, clock=lambda: NOW, ask_model=script)) as client:
+            auth = {"Authorization": f"Bearer {client.post('/api/auth/demo', json=person).json()['token']}"}
+
+            def say(turn, *steps, text="hi"):
+                """Send one message with a prepared answer."""
+                script.steps[:] = steps
+                return client.post("/api/chat", headers=auth, json={"turn": turn, "text": text})
+
+            def left():
+                """Read how many messages the demo still has."""
+                return client.get("/api/profile", headers=auth).json().get("demo_messages_left")
+            self.assertEqual(say(0, ModelError("down", retry=False)).json()["kind"], "error")
+            self.assertEqual(left(), 3)
+            say(1, "Hello.")
+            say(2, "Hello again.")
+            self.assertEqual(left(), 1)
+            self.assertEqual(say(3, ("add_to_cart", {"dish_id": "D0001"}), PREVIEW, text="one dosa").json()["kind"], "approval")
+            asked = len(script.seen)
+            refused = say(4, "Never sent.", text="yes")
+            self.assertEqual((refused.status_code, len(script.seen), left()), (403, asked, 0))
+            self.assertIn("Create a free account", refused.json()["detail"])
+            token = client.post("/api/auth/signup", headers=auth, json={
+                "email": "a@example.com", "password": "eight or more", "profile": person}).json()["token"]
+            auth = {"Authorization": f"Bearer {token}"}
+            self.assertIsNone(left())
+            self.assertEqual(say(4, text="yes").json()["kind"], "placed")
+            with mock.patch.dict(os.environ, {"TWIGGY_DEMO_CHATS": "0"}), \
+                    TestClient(create_app(self.path, clock=lambda: NOW, ask_model=script)) as free:
+                demo = {"Authorization": f"Bearer {free.post('/api/auth/demo', json=person).json()['token']}"}
+                self.assertIsNone(free.get("/api/profile", headers=demo).json().get("demo_messages_left"))
+
     def test_choosing_a_model(self):
         """Only offered models can be chosen, the first is the default, and no thoughts reach the next model."""
         first, second = Script(), Script()

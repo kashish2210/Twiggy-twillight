@@ -145,6 +145,10 @@ button {font:inherit}
 .app[data-layout="stacked"] .cart-empty {padding:12px}
 .app[data-layout="focus"] .chat-panel {margin:auto;max-width:1120px}
 
+.demo-left.ant-btn {font-size:11px;padding:0 4px;color:var(--accent)}
+.dialog-lead a {color:inherit;text-decoration:underline}
+.or-line {text-align:center;margin:10px 0;opacity:.7}
+
 .settings {display:grid;gap:10px}
 .settings label {font-size:13px;font-weight:650;margin-top:7px}
 .pane-controls label {display:flex;justify-content:space-between;gap:8px}

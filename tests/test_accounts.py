@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from tests.databases import SERVER, new_database
 from tests.live import running_server
-from twiggy import accounts
+from twiggy import accounts, amazon
 from twiggy.api import create_app
 from twiggy.database import open_database
 
@@ -199,6 +199,87 @@ class Accounts(ApiCase):
         self.now += accounts.LOGIN_WINDOW_SECONDS
         self.assertEqual(self.log_in().status_code, 200)
         self.assertEqual([self.log_in(password="wrong password").status_code for _ in range(10)], [401] * 10)
+
+    def test_demo_becomes_an_account(self):
+        """Signing up in a demo keeps the same user. An evaluator token or a taken email changes nobody."""
+        demo = self.client.post("/api/auth/demo", json=JUDGE).json()["token"]
+        self.assertEqual(self.profile(demo)["demo_messages_left"], 3)
+        self.sign_up("taken@example.com")
+        body = {"email": "taken@example.com", "password": PASSWORD, "profile": {**JUDGE, "city": "Pune"}}
+        self.assertEqual(self.client.post("/api/auth/signup", headers=bearer(demo), json=body).status_code, 409)
+        self.assertEqual(self.profile(demo)["demo_messages_left"], 3, "a refused sign-up leaves the demo as it was")
+        body["email"] = "new@example.com"
+        token = self.client.post("/api/auth/signup", headers=bearer(demo), json=body).json()["token"]
+        for each in (token, demo):
+            saved = self.profile(each)
+            self.assertEqual((saved["email"], saved["city"], saved.get("demo_messages_left")), ("new@example.com", "Pune", None))
+        self.assertEqual(self.log_in("new@example.com").status_code, 200)
+        judge = self.token()
+        self.assertNotIn("demo_messages_left", self.profile(judge))
+        for old in (judge, token, "made-up"):
+            body["email"] = f"other{len(old)}{old[:3]}@example.com".lower()
+            self.assertEqual(self.client.post("/api/auth/signup", headers=bearer(old), json=body).status_code, 201)
+        self.assertIsNone(self.profile(judge)["email"])
+        self.assertEqual(self.profile(token)["email"], "new@example.com")
+
+    def test_login_with_amazon(self):
+        """An Amazon account signs up once with a profile, keeps a demo's user, and then signs in without one."""
+        body = {"code": "c", "verifier": "v" * 43, "return_address": "https://example.com/"}
+        self.assertEqual(self.client.get("/api/auth/options").json(), {"amazon_client_id": None, "demo_messages": 3})
+        self.assertEqual(self.client.post("/api/auth/amazon", json=body).status_code, 503)
+        with mock.patch.dict(os.environ, {"AMAZON_CLIENT_ID": "public", "AMAZON_CLIENT_SECRET": "hidden"}), \
+                TestClient(create_app(self.path, clock=lambda: self.now)) as client, \
+                mock.patch.object(amazon, "account_id", side_effect=lambda code, *_: code) as asked:
+            def enter(code, headers=None, **more):
+                """Come back from Amazon as the person named by the code."""
+                return client.post("/api/auth/amazon", headers=headers, json={**body, "code": code, **more})
+            options = client.get("/api/auth/options")
+            self.assertEqual(options.json()["amazon_client_id"], "public")
+            self.assertNotIn("hidden", options.text)
+            self.assertEqual(enter("A").status_code, 404, "a diet is never guessed")
+            first = enter("A", profile=JUDGE).json()["token"]
+            self.assertEqual(asked.call_args.args, ("A", "v" * 43, "https://example.com/", "public", "hidden"))
+            client.put("/api/profile", headers=bearer(first), json={**JUDGE, "city": "Delhi"})
+            self.assertEqual(self.profile(enter("A", profile=JUDGE).json()["token"])["city"], "Delhi")
+            demo = client.post("/api/auth/demo", json={**JUDGE, "city": "Pune"}).json()["token"]
+            enter("B", bearer(demo))
+            self.assertEqual((self.profile(demo)["city"], self.profile(demo).get("demo_messages_left")), ("Pune", None))
+            judge = self.token()
+            self.assertEqual(enter("C", bearer(judge)).status_code, 404, "only a demo can become an account")
+            for change in ({"verifier": "short"}, {"return_address": "javascript:1"}, {"user_id": 1}):
+                self.assertEqual(enter("A", **change).status_code, 422)
+            asked.side_effect = amazon.AmazonError("Amazon did not confirm the sign-in. Please try again")
+            self.assertEqual(enter("A").status_code, 502)
+        with mock.patch.dict(os.environ, {"AMAZON_CLIENT_ID": "public"}), self.assertRaises(ValueError):
+            create_app(self.path)
+
+    def test_amazon_answers(self):
+        """The secret goes only to Amazon's token address, and a bad answer never repeats what was sent."""
+        seen = []
+
+        def reply(request):
+            """Answer like Amazon, or badly at the chosen step."""
+            seen.append(request)
+            if len(seen) == bad[0]:
+                return bad[1]
+            return httpx2.Response(200, json={"access_token": "granted"} if len(seen) == 1 else {"user_id": "amzn1.account.A"})
+
+        def ask():
+            """Exchange one code with a new record of requests."""
+            seen.clear()
+            return amazon.account_id("the-code", "the-verifier", "https://example.com/", "public", "hidden",
+                                     transport=httpx2.MockTransport(reply))
+        bad = (0, None)
+        self.assertEqual(ask(), "amzn1.account.A")
+        self.assertEqual([str(request.url) for request in seen], [amazon.TOKEN_ADDRESS, amazon.PROFILE_ADDRESS])
+        self.assertIn(b"hidden", seen[0].content)
+        self.assertEqual(seen[1].headers["Authorization"], "Bearer granted")
+        for bad in ((1, httpx2.Response(400, json={"error": "invalid_grant"})), (1, httpx2.Response(200, text="hidden")),
+                    (1, httpx2.Response(200, json=[])), (2, httpx2.Response(401)), (2, httpx2.Response(200, json={"user_id": ""})),
+                    (2, httpx2.Response(302, headers={"Location": "https://example.com/"}))):
+            with self.subTest(bad), self.assertRaises(amazon.AmazonError) as caught:
+                ask()
+            self.assertNotRegex(str(caught.exception), "hidden|the-code|granted")
 
     def test_auth_04_bad_bearers(self):
         """Missing, malformed, invented and expired credentials get 401."""

@@ -94,7 +94,7 @@ function FinalCard({ answer, disabled, send, onTrack, inlineTracking, animation 
 
 /** Display streamed chat, pixel reactions and an input that submits only explicit user replies. */
 export const ChatPanel = forwardRef(function ChatPanel({
-  work, draft, setDraft, onSend, model, onModel, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking,
+  work, draft, setDraft, onSend, model, onModel, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking, demoLeft, onSignUp,
 }, ref) {
   const scroll = useRef(null);
   const bottom = useRef(null);
@@ -154,6 +154,8 @@ export const ChatPanel = forwardRef(function ChatPanel({
         {work.models.length > 1 && <Select className="model-picker" size="small" variant="borderless" aria-label="AI model"
           value={model} onChange={onModel} disabled={work.working || Boolean(work.pending)} popupMatchSelectWidth={false}
           options={work.models.map(({ id, name }) => ({ value: id, label: name }))} />}
+        {demoLeft != null && <Button size="small" type="link" className="demo-left" onClick={onSignUp}>
+          {demoLeft ? `Demo: ${demoLeft} ${demoLeft === 1 ? 'message' : 'messages'} left` : 'Demo ended. Create a free account'}</Button>}
         <span className="approval-note"><PixelIcon name="shield" /> Orders require your approval</span>
         {hasChat && <MotionButton {...animation} />}
       </div>
@@ -280,8 +282,9 @@ export function WorkspaceSettings({ value, change, reducedMotion }) {
 }
 
 /** Offer account actions from one labeled menu. */
-export function AccountMenu({ work, edit, signOut }) {
+export function AccountMenu({ work, edit, signUp, signOut }) {
   return <Dropdown trigger={['click']} menu={{ items:[
+    ...(signUp ? [{ key:'signup', label:'Create account', onClick:signUp }] : []),
     { key:'profile', label:'Delivery preferences', onClick:edit },
     { key:'logout', label:'Sign out', onClick:signOut },
   ] }}><Button type="text" className="account-button" aria-label="Account menu"><span>{work.profile?.email?.[0]?.toUpperCase() || 'T'}</span><EllipsisOutlined /></Button></Dropdown>;

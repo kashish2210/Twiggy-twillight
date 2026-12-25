@@ -26,7 +26,7 @@ Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` 
    * - ``claude-cli/sonnet``
      - Claude Code, installed and signed in on this computer
      - Your own local testing. It uses your Claude plan.
-   * - ``nvidia/nemotron-3.5-lightning:free``, the default
+   * - ``nvidia/nemotron-3.5-super-vl:free``, the default
      - An OpenRouter key
      - A deployment without model costs. OpenRouter limits free requests.
    * - ``bedrock/global.anthropic.claude-haiku-5-5``
@@ -44,8 +44,8 @@ between messages. The ordering rules stay the same for every model.
 
 .. code-block:: text
 
-   GENIE_MODEL=bedrock/global.anthropic.claude-haiku-5-5
-   GENIE_CHOICES=bedrock/global.openai.gpt-6-luna,bedrock/global.amazon.nova-2-lite-v1:0
+   GENIE_MODEL=nvidia/nemotron-3.5-super-vl:free
+   GENIE_CHOICES=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,nvidia/nemotron-3.5-lightning:free
 
 Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
@@ -54,7 +54,7 @@ Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
    uv run --env-file .env uvicorn twiggy.api:create_app --factory --port 8000
 
 Without a model, chat answers 503 and everything else still works. With a daily limit, chat
-answers 429 once it is reached.
+answers 429 once it is reached. A :doc:`demo <accounts>` that has ended gets 403.
 
 One message usually takes two or three model requests. In December 2026 OpenRouter
 allowed 20 free requests a minute, and 50 a day for an account that has bought less
@@ -62,10 +62,15 @@ than $10 of credit or 1,000 a day after that. A free model can also be busy, so 
 to three, separated by commas. OpenRouter tries them in that order. Test each one first,
 because free models differ widely.
 
-The free default is weaker than Claude Sonnet. In its test it denied that a menu had a
-dish which was there, named a restaurant that does not exist, and left out allergens it
-had promised to note. The order card and the diet and allergen rules do not depend on
-the model.
+The three free models were chosen on 25 December 2026 from ten that were tried. The others
+were busy, too slow or no longer available. **Nemotron 3.5 Super** finished an order with
+edits, approval, tracking and cancellation, and ignored an instruction hidden in a dish
+name. **Nemotron 3 Nano** ignored the hidden instruction too. **Nemotron 3.5 Lightning** did
+not always answer in time, and in an earlier test it denied that a menu had a dish which
+was there. These are small checks, and free models are weaker than Claude Sonnet. The order
+card and the diet and allergen rules do not depend on the model.
+
+Providers of free models may keep messages and use them to improve their models.
 
 Send a message
 --------------

@@ -2,8 +2,8 @@ Put it on AWS
 =============
 
 The manual and the app are two separate deployments. The manual is a set of finished
-pages on AWS Amplify. The app runs on one small Amazon Lightsail server, with Genie using
-models through Amazon Bedrock.
+pages on AWS Amplify. The app runs on one small Amazon Lightsail server. Genie uses free
+models through OpenRouter, or paid ones through Amazon Bedrock.
 
 .. list-table::
    :header-rows: 1
@@ -19,6 +19,9 @@ models through Amazon Bedrock.
      - Lightsail, Linux, 2 GB
      - $12 a month
    * - Genie's model
+     - OpenRouter, by default Nemotron 3.5 Super
+     - Free, for about 25 messages a day
+   * - Or a paid model
      - Bedrock, by default Claude Haiku 5.5
      - By use. See `Limit the cost`_.
 
@@ -27,15 +30,24 @@ models through Amazon Bedrock.
    The server files were rehearsed on one computer with a local certificate. They have not
    yet run on AWS, and no Bedrock model has answered as Genie yet.
 
-Create a Bedrock key
---------------------
+Create an OpenRouter key
+------------------------
+
+At `openrouter.ai <https://openrouter.ai/settings/keys>`_ create a key for this server
+alone, with an expiry date and a low credit limit. The start command recognizes it by its
+first letters and offers the three free models from :doc:`genie`. A free account may make
+50 model requests a day, and one message needs about two. After buying $10 of credit it may
+make 1,000 a day. Then raise the daily limits in ``deploy/.env``.
+
+Or create a Bedrock key
+-----------------------
 
 1. In the AWS console open **Amazon Bedrock**, then **Workbench**. Send "hello" to each
    model in the table below. This shows that the account may use it.
 2. Open **API keys**, then **Long-term API keys**, and generate one that expires in 90 days
    or less. Copy it once and treat it like a password.
 
-The start command offers these three in the chat, the first one as the default. If AWS
+With this key the start command offers these three, the first one as the default. If AWS
 refuses one, remove it from ``GENIE_MODEL`` or ``GENIE_CHOICES`` in ``deploy/.env``.
 
 .. list-table::
@@ -94,7 +106,7 @@ Deploy the app
       scp -i KEY_FILE.pem -r dataset ubuntu@SERVER_IP:/home/ubuntu/twiggy/
 
 4. Open the browser terminal of the instance and start Twiggy. The first run asks for the
-   Bedrock key and hides what you paste.
+   API key and hides what you paste.
 
    .. code-block:: console
 
@@ -106,6 +118,13 @@ domain. To use your own domain, point it at the static IP and put it in ``SITE_A
 in ``deploy/.env`` on the server.
 
 Attach the static IP before the first start, because the name contains it.
+
+To add **Login with Amazon**, create a security profile as described in :doc:`accounts`,
+then run:
+
+.. code-block:: console
+
+   cd ~/twiggy && sudo sh deploy/start.sh amazon
 
 Check it from outside
 ---------------------
@@ -120,13 +139,15 @@ Limit the cost
 --------------
 
 Strangers can chat on a public site, so the server counts messages. ``deploy/.env`` allows
-150 a day from everyone together and 40 from one user. After that, chat answers 429 and
-everything else still works. A yes or no to a shown order is never refused.
+25 a day from everyone together and 10 from one user with an OpenRouter key, or 150 and 40
+with a Bedrock key. After that, chat answers 429 and everything else still works. These two
+limits never refuse a yes or no to a shown order. A demo ends after three messages.
 
 .. code-block:: text
 
-   TWIGGY_DAILY_CHATS=150
-   TWIGGY_DAILY_CHATS_EACH=40
+   TWIGGY_DAILY_CHATS=25
+   TWIGGY_DAILY_CHATS_EACH=10
+   TWIGGY_DEMO_CHATS=3
 
 A user is not a person, because anyone can sign up again. Only the first number protects
 your credit. A day starts at midnight UTC. A failed message counts too.
@@ -138,6 +159,8 @@ Update, stop and remove
 
    cd ~/twiggy && git pull && sudo sh deploy/start.sh
 
+- **Replace the API key.** ``sudo sh deploy/start.sh key``. The models and daily limits
+  then follow the new key. The address and the data stay.
 - **Change a setting.** Edit ``deploy/.env`` with ``sudo nano`` and run the start command.
 - **See what is wrong.** ``sudo docker compose -f deploy/compose.yaml logs api``. "Bedrock
   refused the request (403)" means the key is wrong, expired or may not use the model. "AWS

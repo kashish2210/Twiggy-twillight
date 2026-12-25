@@ -44,6 +44,14 @@ the narrow-screen layout move the supporting panels into drawers. Use
 visible tool activity, or resize a panel with the labeled sliders. Changes
 persist in this browser. **Reset workspace** restores the defaults.
 
+Sign up after the demo
+----------------------
+
+A demo has three chat messages. The line under the message box counts them down. After the
+third answer, sending opens **Create account** and keeps your text in the box. The new
+account keeps the cart and the chat. If the server offers it, **Sign up with Amazon** uses
+the profile fields of the form and needs no password. See :doc:`accounts`.
+
 Choose the AI model
 -------------------
 

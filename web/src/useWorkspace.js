@@ -88,11 +88,17 @@ export function useWorkspace() {
     return () => controller.abort();
   }, [token, refreshCart, expire]);
 
+  /** Read again how many demo messages are left. A failure changes nothing, because the server decides anyway. */
+  async function refreshProfile(session) {
+    const person = await json('/api/profile', { token: session }).catch(() => null);
+    if (person && active.current === session) setProfile(person);
+  }
+
   async function saveProfile(input) {
     const session = active.current;
     const person = await json('/api/profile', { token: session, method: 'PUT', body: input });
     if (active.current === session) {
-      setProfile(person);
+      setProfile(current => ({ ...current, ...person }));
       void refreshCart(session);
     }
   }
@@ -155,6 +161,7 @@ export function useWorkspace() {
           setPending(null);
           setLive(noSteps);
           void refreshCart(session);
+          if (profile.demo_messages_left != null) void refreshProfile(session);
           return;
         } else if (data.type === 'failed') {
           throw new ApiError(data.status, data.detail);
@@ -182,7 +189,8 @@ export function useWorkspace() {
       } else {
         // Repeat the original turn number and text. The server owns deduplication.
         setProblem(error.message);
-        if ([422, 429, 503].includes(error.status)) {
+        if (error.status === 403) void refreshProfile(session);
+        if ([403, 422, 429, 503].includes(error.status)) {
           setPending(null);
           setLive(noSteps);
         }

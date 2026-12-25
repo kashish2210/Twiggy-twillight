@@ -3,6 +3,8 @@ import { Badge, Button, Drawer, Modal, Splitter, Tooltip, theme } from 'antd';
 import { XProvider } from '@ant-design/x';
 import { ControlOutlined } from '@ant-design/icons';
 import { AccountModal } from './Accounts.jsx';
+import { takeAnswer } from './amazon.js';
+import { json } from './api.js';
 import { AccountMenu, Brand, ChatPanel, OrderPanel, Sidebar, WorkspaceSettings } from './Panels.jsx';
 import { currentModel, defaults, percentSizes, pixelAccents, readPreferences } from './preferences.js';
 import { PixelIcon } from './PixelArt.jsx';
@@ -21,6 +23,18 @@ function useMedia(query) {
   return matches;
 }
 
+/** Finish a sign-in that Amazon sent back. The effect runs once, because the code works only once. */
+function useAmazonReturn(work, explain) {
+  useEffect(() => {
+    const answer = takeAnswer();
+    if (!answer) return;
+    if (answer.problem) { explain('login', answer.problem); return; }
+    json('/api/auth/amazon', { method: 'POST', body: answer.body, ...(work.token ? { token: work.token } : {}) })
+      .then(result => work.setSession(result.token))
+      .catch(error => explain(error.status === 404 ? 'signup' : 'login', error.message));
+  }, []);
+}
+
 /** Apply the pixel theme to every panel and Ant portal. Respect the system's reduced-motion preference. */
 export default function App() {
   const work = useWorkspace();
@@ -31,6 +45,7 @@ export default function App() {
   const [retryTracker, setRetryTracker] = useState(0);
   const [drawer, setDrawer] = useState(null);
   const [dialog, setDialog] = useState(null);
+  const [notice, setNotice] = useState('');
   const [copied, setCopied] = useState(false);
   const narrow = useMedia('(max-width: 1040px)');
   const reducedMotion = useMedia('(prefers-reduced-motion: reduce)');
@@ -43,6 +58,8 @@ export default function App() {
   };
   const model = currentModel(work.models, preferences.model);
   const color = pixelAccents[preferences.pixelAccent];
+  const demoLeft = work.profile?.demo_messages_left;
+  useAmazonReturn(work, (mode, message) => { setNotice(message); setDialog(mode); });
 
   useEffect(() => {
     try { localStorage.setItem('twiggy.ui.v1', JSON.stringify(preferences)); } catch { /* In-memory settings work. */ }
@@ -70,6 +87,11 @@ export default function App() {
       return;
     }
     if (!work.profile) return;
+    if (demoLeft === 0) {
+      setDraft(utterance);
+      setDialog('signup');
+      return;
+    }
     setDraft(current => current.trim() === utterance ? '' : current);
     void work.send(utterance, false, model);
   }
@@ -115,6 +137,7 @@ export default function App() {
     onConnect={() => { setDrawer(null); setCopied(false); setDialog('connect'); }} />;
   const chat = <ChatPanel work={work} draft={draft} setDraft={setDraft} onSend={send}
     model={model} onModel={next => setPreferences(value => ({ ...value, model: next }))}
+    demoLeft={demoLeft} onSignUp={() => setDialog('signup')}
     {...animation} inlineTracking={usesDrawers && drawer !== 'order' ? tracking : null}
     showSteps={preferences.showSteps} onTrack={openTracking} />;
   const order = <OrderPanel work={work} tracking={tracking} tab={tab} onTab={setTab} animation={animation}
@@ -142,7 +165,7 @@ export default function App() {
           <Tooltip title="Customize workspace"><Button type="text" aria-label="Customize workspace" icon={<PixelIcon name="settings" />} onClick={() => setDrawer('settings')} /></Tooltip>
           <Button type="text" aria-label="Open cart" icon={<Badge size="small" count={work.cart?.item_count || 0}><PixelIcon name="basket" /></Badge>} onClick={()=>revealOrder()} />
           <div className="header-rule" />
-          {work.token ? <AccountMenu work={work} edit={openProfile} signOut={() => { setDraft(''); void work.logout(); }} /> :
+          {work.token ? <AccountMenu work={work} edit={openProfile} signUp={demoLeft == null ? null : () => setDialog('signup')} signOut={() => { setDraft(''); void work.logout(); }} /> :
             <Button className="sign-in" onClick={() => setDialog('login')}>Sign in</Button>}
         </div>
       </header>
@@ -180,7 +203,8 @@ export default function App() {
       </Drawer>
 
       {['demo','signup','login','profile'].includes(dialog) && <AccountModal mode={dialog}
-        onClose={()=>setDialog(null)} profile={work.profile} onSave={work.saveProfile} onSession={work.setSession} />}
+        demo={demoLeft != null} token={work.token} notice={notice}
+        onClose={()=>{ setNotice(''); setDialog(null); }} profile={work.profile} onSave={work.saveProfile} onSession={work.setSession} />}
       {dialog === 'clear' && <Modal open title="Start a new conversation?" okText="Start new"
         onCancel={()=>setDialog(null)} onOk={()=>{setDialog(null); setDraft(''); void work.clearChat();}}>
         <p>This clears the conversation. The cart and orders stay in your account.</p>

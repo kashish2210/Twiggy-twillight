@@ -82,7 +82,7 @@ Settings
      - ``claude-cli/sonnet`` for local use, a ``bedrock/`` model, or up to three
        OpenRouter model IDs. See :doc:`genie`.
    * - ``GENIE_CHOICES``
-     - Three ``bedrock/`` models, shown once ``BEDROCK_API_KEY`` is set
+     - Two more free models, shown once ``OPENROUTER_API_KEY`` is set
      - More models that people may choose in the chat, separated by commas.
    * - ``TWIGGY_STAGE_SECONDS``
      - ``30``
@@ -93,13 +93,19 @@ Settings
    * - ``TWIGGY_DAILY_CHATS_EACH``
      - ``0``, no limit
      - Most chat messages in one day from one user.
+   * - ``TWIGGY_DEMO_CHATS``
+     - ``3``
+     - Chat messages in a demo before it asks for an account. See :doc:`accounts`.
+   * - ``AMAZON_CLIENT_ID``, ``AMAZON_CLIENT_SECRET``
+     - Empty, and not asked for
+     - Both turn on Login with Amazon. See :doc:`accounts`.
    * - ``TWIGGY_ALLOWED_ORIGINS``
      - Empty
      - Extra browser origins for ``/mcp``, separated by commas.
 
 To add a setting for everyone, add it to ``.env.example`` with a comment above it. An
 empty setting whose name ends in ``_KEY``, ``_TOKEN``, ``_SECRET`` or ``_PASSWORD`` is
-asked for automatically.
+asked for automatically, except the Amazon secret.
 
 Keep secrets safe
 -----------------

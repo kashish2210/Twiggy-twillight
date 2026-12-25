@@ -18,6 +18,8 @@ SECRET = re.compile(r"_(KEY|TOKEN|SECRET|PASSWORD)$")
 SAFE = re.compile(r"[A-Za-z0-9._~+/=:@%?&!*,\[\]-]+")
 # This setting has a default, but the question is still worth asking. Its answer can hold a password.
 DATABASE = "TWIGGY_DATABASE"
+# Few people need this one, and it works only together with an ID that is typed by hand.
+NOT_ASKED = "AMAZON_CLIENT_SECRET"
 
 
 def _settings(text):
@@ -77,7 +79,8 @@ def questions(template, current=""):
     have = _settings(current)
     return [(name, "\n".join(line.lstrip("# ") for line in comments))
             for name, (value, comments) in _settings(template).items()
-            if have.get(name, ("",))[0] in ("", value) and (name == DATABASE or SECRET.search(name) and not value)]
+            if have.get(name, ("",))[0] in ("", value) and (
+                name == DATABASE or SECRET.search(name) and not value and name != NOT_ASKED)]
 
 
 def build_env(template, current="", answers=None):

@@ -619,3 +619,23 @@ DOC-027 · Choose the AI model in the chat
   not allowed", which only AWS Support can lift. The server log now says so.
 - **Assistance.** Claude Code chose the three models, and wrote the code, tests and
   documentation. Owner review remains open.
+
+DOC-028 · Free models, a short demo and Login with Amazon
+---------------------------------------------------------
+
+- **Scope.** The three offered models are now free ones on OpenRouter, because AWS has not
+  unlocked Bedrock for the owner's account. ``create_demo`` and ``demo_messages`` end a web
+  demo after three answers. ``create_user`` and ``amazon_user`` turn that demo into an
+  account with its cart and chat. ``account_id`` signs people in with Amazon and receives
+  only an ID. ``deploy/start.sh`` accepts either kind of key, and can replace it or add the
+  Amazon settings. Added a privacy page. Changed :doc:`accounts`, :doc:`genie`,
+  :doc:`deploy`, :doc:`environment` and :doc:`web`.
+- **Verification.** Tests cover the end of a demo, sign-up from a demo, and Amazon's good and
+  bad answers. The account, chat and database tests also passed on PostgreSQL. In a
+  browser with stand-ins, the fourth demo message opened **Create account**, an Amazon
+  sign-up kept the chat, and a forged return link was refused. The start script was
+  rehearsed with invented keys. The three free models answered real test conversations.
+- **Limitations.** Login with Amazon was tested with stand-in answers. No real Amazon
+  account has signed in yet. Anyone can start another demo.
+- **Assistance.** Claude Code chose the models, and wrote the code, tests and documentation.
+  Owner review remains open.

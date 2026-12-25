@@ -49,6 +49,10 @@ class EmailTaken(AccountError):
     """Report that an account already uses this email."""
 
 
+class NoAccount(AccountError):
+    """Report that nobody has signed up with this Amazon account."""
+
+
 class InvalidCredentials(AccountError):
     """Report a failed login without revealing whether the email exists."""
 
@@ -188,7 +192,29 @@ def _write_profile(connection, user_id, profile):
                        f"ON CONFLICT (user_id) DO UPDATE SET {updates}", tuple(values.values()))
 
 
-def create_user(connection, profile, *, email=None, password=None, now=None):
+def _add_user(connection, profile, now, email=None, encoded=None, demo_id=None):
+    """Add a user, or give a demo user a lasting account. Call it inside a transaction."""
+    if demo_id is not None and connection.execute(
+            "DELETE FROM demo_users WHERE user_id = ? RETURNING user_id", (demo_id,)).fetchone():
+        # Writers run one at a time, so nobody can take the email between these two statements.
+        if email is not None and connection.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+            raise EmailTaken("email: already registered")
+        connection.execute("UPDATE users SET email = ?, password_hash = ? WHERE id = ?", (email, encoded, demo_id))
+        user_id = demo_id
+    else:
+        created = connection.execute(
+            "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (email) DO NOTHING RETURNING id",
+            (email, encoded, time.time() if now is None else now)).fetchone()
+        if created is None:
+            raise EmailTaken("email: already registered")
+        user_id = created[0]
+    if profile is not None:
+        _write_profile(connection, user_id, profile)
+    return user_id
+
+
+def create_user(connection, profile, *, email=None, password=None, now=None, demo_id=None):
     """Create a user and profile together, optionally with a login.
 
     Parameters
@@ -202,11 +228,14 @@ def create_user(connection, profile, *, email=None, password=None, now=None):
         can only use an issued token. Passwords need 8 to 128 characters.
     now : float or None, optional
         Unix time in seconds. Defaults to the current time.
+    demo_id : int or None, optional
+        Demo user who signs up now, from :func:`authenticate`. The same user then
+        keeps the cart, chat and orders. The ID of any other user is ignored.
 
     Returns
     -------
     int
-        New user ID. Every call creates a separate user.
+        New user ID. Every call creates a separate user, except for a demo user.
 
     Raises
     ------
@@ -238,15 +267,133 @@ def create_user(connection, profile, *, email=None, password=None, now=None):
             raise AccountError("password: use 8 to 128 characters")
         encoded = _encode_password(password)
     with transaction(connection):
-        created = connection.execute(
-            "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) "
-            "ON CONFLICT (email) DO NOTHING RETURNING id",
-            (email, encoded, time.time() if now is None else now)).fetchone()
-        if created is None:
-            raise EmailTaken("email: already registered")
-        user_id = created[0]
-        _write_profile(connection, user_id, profile)
+        return _add_user(connection, profile, now, email, encoded, demo_id)
+
+
+def create_demo(connection, profile, *, now=None):
+    """Create a user who may only try a few chat messages before signing up.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    profile : dict
+        Result of :func:`normalize_profile`.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+
+    Returns
+    -------
+    int
+        New user ID. :func:`create_user` and :func:`amazon_user` can turn it into a
+        lasting account.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_demo, create_user, demo_messages, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> profile = normalize_profile(diet="veg", allergens=[], city="Pune")
+    >>> demo = create_demo(connection, profile)
+    >>> demo_messages(connection, demo)
+    0
+    >>> create_user(connection, profile, email="a@example.com", password="eight or more", demo_id=demo) == demo
+    True
+    >>> demo_messages(connection, demo) is None
+    True
+    >>> connection.close()
+    """
+    with transaction(connection):
+        user_id = _add_user(connection, profile, now)
+        connection.execute("INSERT INTO demo_users VALUES (?, 0)", (user_id,))
     return user_id
+
+
+def demo_messages(connection, user_id, *, add=0):
+    """Tell how many chat messages a demo user has had answered.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    user_id : int
+        User ID from :func:`authenticate`, never from request input.
+    add : int, optional
+        Number of newly answered messages to count first.
+
+    Returns
+    -------
+    int or None
+        Messages so far, or None if this is not a demo user.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import create_demo, demo_messages, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> demo = create_demo(connection, normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> demo_messages(connection, demo, add=1), demo_messages(connection, demo), demo_messages(connection, 99)
+    (1, 1, None)
+    >>> connection.close()
+    """
+    if add:
+        with transaction(connection):
+            connection.execute("UPDATE demo_users SET messages = messages + ? WHERE user_id = ?", (add, user_id))
+    row = connection.execute("SELECT messages FROM demo_users WHERE user_id = ?", (user_id,)).fetchone()
+    return row["messages"] if row else None
+
+
+def amazon_user(connection, amazon_id, profile=None, *, now=None, demo_id=None):
+    """Find the user of an Amazon account, or sign that person up.
+
+    Parameters
+    ----------
+    connection : sqlite3.Connection
+        Open application database.
+    amazon_id : str
+        Result of :func:`twiggy.amazon.account_id`, never from request input.
+    profile : dict or None, optional
+        Result of :func:`normalize_profile`, used only for a new account. Without it
+        a demo user keeps the current profile.
+    now : float or None, optional
+        Unix time in seconds. Defaults to the current time.
+    demo_id : int or None, optional
+        Demo user who signs up now, as for :func:`create_user`.
+
+    Returns
+    -------
+    int
+        ID of the user. An existing account keeps its own profile, cart and chat.
+
+    Raises
+    ------
+    NoAccount
+        If the account is new, and there is neither a profile nor a demo user. A diet
+        and allergens are never guessed.
+
+    Examples
+    --------
+    >>> from twiggy.accounts import amazon_user, normalize_profile
+    >>> from twiggy.database import open_database
+    >>> connection = open_database(":memory:")
+    >>> amazon_user(connection, "amzn1.account.A")
+    Traceback (most recent call last):
+        ...
+    twiggy.accounts.NoAccount: This Amazon account is new here. Choose Create account first
+    >>> user = amazon_user(connection, "amzn1.account.A", normalize_profile(diet="veg", allergens=[], city="Pune"))
+    >>> amazon_user(connection, "amzn1.account.A") == user
+    True
+    >>> connection.close()
+    """
+    with transaction(connection):
+        known = connection.execute("SELECT user_id FROM amazon_users WHERE amazon_id = ?", (amazon_id,)).fetchone()
+        if known:
+            return known["user_id"]
+        if profile is None and (demo_id is None or demo_messages(connection, demo_id) is None):
+            raise NoAccount("This Amazon account is new here. Choose Create account first")
+        user_id = _add_user(connection, profile, now, demo_id=demo_id)
+        connection.execute("INSERT INTO amazon_users VALUES (?, ?)", (amazon_id, user_id))
+        return user_id
 
 
 def log_in(connection, email, password, *, now=None):

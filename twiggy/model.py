@@ -28,10 +28,13 @@ BEDROCK_HINTS = {400: ". Check GENIE_MODEL and BEDROCK_REGION", 403: ". Check BE
                  404: ". Check GENIE_MODEL and BEDROCK_REGION", 429: ". The account's Bedrock limit is reached"}
 # Amazon's words for an account that may not run any model. Its other messages are never repeated.
 BEDROCK_BLOCKED = "Operation not allowed"
-# How the chat page names the models that were chosen for it.
-NAMES = {"anthropic.claude-haiku-5-5": "Claude Haiku 5.5", "openai.gpt-6-luna": "GPT-6 Luna",
-         "amazon.nova-2-lite": "Amazon Nova 2 Lite", "amazon.nova-lite": "Amazon Nova Lite",
-         "amazon.nova-pro": "Amazon Nova Pro"}
+# How the chat page names the models that were chosen for it. Bedrock and OpenRouter spell their IDs differently.
+NAMES = {"anthropic.claude-haiku-5-5": "Claude Haiku 5.5", "claude-haiku-5.5": "Claude Haiku 5.5",
+         "openai.gpt-6-luna": "GPT-6 Luna", "gpt-6-luna": "GPT-6 Luna",
+         "amazon.nova-2-lite": "Amazon Nova 2 Lite", "nova-2-lite": "Amazon Nova 2 Lite",
+         "amazon.nova-lite": "Amazon Nova Lite", "amazon.nova-pro": "Amazon Nova Pro",
+         "nemotron-3.5-super-vl": "Nemotron 3.5 Super", "nemotron-3.5-lightning": "Nemotron 3.5 Lightning",
+         "nemotron-3-nano-omni-30b-a3b-reasoning": "Nemotron 3 Nano"}
 CLI = "claude-cli/"
 CLI_SECONDS = 30
 CLI_GUIDE = """
@@ -184,14 +187,14 @@ def model_name(name):
     >>> from twiggy.model import model_name
     >>> model_name("bedrock/global.anthropic.claude-haiku-5-5"), model_name("claude-cli/sonnet")
     ('Claude Haiku 5.5', 'Claude Sonnet on this computer')
-    >>> model_name("some/new-model:free")
-    'new-model:free'
+    >>> model_name("nvidia/nemotron-3.5-super-vl:free"), model_name("some/new-model:free")
+    ('Nemotron 3.5 Super (free)', 'new-model:free')
     """
     if name.startswith(CLI):
         return f"Claude {name.removeprefix(CLI).title()} on this computer"
     short = name.split(",")[0].strip().rpartition("/")[2]
-    plain = re.sub(r"^(global|apac|us|eu|in|jp|au|ca)\.", "", short)
-    return next((label for start, label in NAMES.items() if plain.startswith(start)), short)
+    plain = re.sub(r"^(global|apac|us|eu|in|jp|au|ca)\.|(-v[0-9]+(:[0-9]+)?|:free)$", "", short)
+    return NAMES[plain] + " (free)" * short.endswith(":free") if plain in NAMES else short
 
 
 def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):

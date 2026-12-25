@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { amazonAddress, readAnswer, urlSafe } from '../src/amazon.js';
 import { events, parseFrame } from '../src/api.js';
 import { currentModel, defaults, percentSizes, readPreferences } from '../src/preferences.js';
 
@@ -64,4 +65,21 @@ test('a saved AI model is used only while the server offers it', () => {
   assert.equal(currentModel([], 'two'), undefined);
   assert.equal(readPreferences({ getItem: () => '{"model":"two"}' }).model, 'two');
   assert.equal(readPreferences({ getItem: () => '{"model":5}' }).model, '');
+});
+
+test('an Amazon sign-in asks only for an ID and accepts only the answer this tab asked for', () => {
+  assert.equal(urlSafe(Uint8Array.of(251, 255, 254)), '-__-');
+  const url = new URL(amazonAddress('public', 's', 'c', 'https://example.com/'));
+  assert.equal(url.origin + url.pathname, 'https://www.amazon.com/ap/oa');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { client_id:'public', scope:'profile:user_id', response_type:'code',
+    redirect_uri:'https://example.com/', state:'s', code_challenge:'c', code_challenge_method:'S256' });
+  const stored = JSON.stringify({ state:'s', verifier:'v', profile:{ diet:'veg' } });
+  assert.deepEqual(readAnswer('?code=c&state=s', stored, 'https://example.com/'),
+    { body:{ code:'c', verifier:'v', return_address:'https://example.com/', profile:{ diet:'veg' } } });
+  for (const [search, kept] of [['?code=c&state=other', stored], ['?code=c&state=s', null], ['?code=c&state=s', '{'],
+    ['?code=c&state=', '{"state":""}'], ['?error=access_denied&state=s', stored]]) {
+    const answer = readAnswer(search, kept, 'https://example.com/');
+    assert.ok(answer.problem && !answer.body, search);
+  }
+  for (const search of ['', '?code=c', '?state=s']) assert.equal(readAnswer(search, stored, 'https://example.com/'), null);
 });

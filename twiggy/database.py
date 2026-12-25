@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS users (
     created_at REAL NOT NULL,
     CHECK ((email IS NULL) = (password_hash IS NULL))
 ) STRICT;
+CREATE TABLE IF NOT EXISTS demo_users (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    messages INTEGER NOT NULL CHECK (messages >= 0)
+) STRICT;
+CREATE TABLE IF NOT EXISTS amazon_users (
+    amazon_id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE
+) STRICT;
 CREATE TABLE IF NOT EXISTS profiles (
     user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     diet TEXT NOT NULL CHECK (diet IN ('veg', 'jain', 'eggetarian', 'nonveg')),

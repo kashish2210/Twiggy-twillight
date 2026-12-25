@@ -45,10 +45,19 @@ Endpoints
    * - ``POST /api/eval/token``
      - No
      - 200 with a token for a new user. The body is the profile itself.
-   * - ``POST /api/auth/signup``
+   * - ``GET /api/auth/options``
      - No
+     - 200 with the public ``amazon_client_id``, or null, and the length of a demo.
+   * - ``POST /api/auth/demo``
+     - No
+     - 200 with a token for a new demo user. The body is a profile.
+   * - ``POST /api/auth/signup``
+     - Only from a demo
      - 201 with a token. Takes ``email``, ``password`` and ``profile``.
        A registered email returns 409.
+   * - ``POST /api/auth/amazon``
+     - Only from a demo
+     - 200 with a token. Takes what Amazon sent to the browser. See below.
    * - ``POST /api/auth/login``
      - No
      - 200 with a new token. Wrong details return 401.
@@ -57,7 +66,8 @@ Endpoints
      - 204. Revokes only the token used for the request.
    * - ``GET /api/profile``
      - Yes
-     - 200 with the caller's profile and email.
+     - 200 with the caller's profile and email. For a demo user it also has
+       ``demo_messages_left``.
    * - ``PUT /api/profile``
      - Yes
      - 200 with the stored result. Replaces the whole profile.
@@ -83,6 +93,40 @@ Endpoints
 Errors have the shape ``{"detail":"..."}`` and never repeat the submitted
 values. A missing, invalid, revoked or expired bearer returns 401. Invalid input
 returns 422. No request can name the acting user. The bearer alone decides.
+
+Try a demo first
+----------------
+
+**Try demo** on the web page creates a demo user, who may send three chat messages. A
+message that Genie could not finish does not count. After the third answer the page asks for
+an account, and chat returns 403. This also applies to a yes that a shown order waits for.
+
+Signing up with the demo's bearer keeps the same user, so the cart, the chat and that order
+are still there. A bearer of any other user has no effect on a sign-up.
+``TWIGGY_DEMO_CHATS`` changes the three. ``POST /api/eval/token`` is for evaluators and MCP
+clients. It has no such limit, only the :doc:`daily ones <deploy>`.
+
+Sign in with Amazon
+-------------------
+
+Login with Amazon is optional. Its buttons appear once the server has both settings.
+
+1. In the `Login with Amazon console <https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html>`_
+   choose **Create a New Security Profile**. Enter a name, a description and the address of
+   the privacy notice, which is ``/privacy.html`` on your site.
+2. Open the settings of that profile, then **Web Settings**, and choose **Edit**. Add the address of
+   the site with its last slash to **Allowed Return URLs**, such as
+   ``https://203-0-113-7.sslip.io/``. For your own computer add
+   ``http://localhost:8861/`` and open the app with ``localhost``.
+3. Copy the **Client ID** and the **Client Secret** into ``AMAZON_CLIENT_ID`` and
+   ``AMAZON_CLIENT_SECRET``. On a public server ``sudo sh deploy/start.sh amazon`` asks for both.
+
+Twiggy asks only for ``profile:user_id``. Amazon then returns an ID and no name, email or
+address. The browser sends Amazon a random state and the hash of a secret, and checks the
+state when it returns, so an answer from another tab or person is refused. The server alone
+knows the Client Secret. A new account needs the profile from the sign-up form or a demo.
+Twiggy never guesses a diet or allergens. An email account and an Amazon account are two
+separate users.
 
 Profile rules
 -------------
@@ -112,7 +156,8 @@ Security choices
   keep working.
 - Signing up with a registered email reveals that it exists. Hiding this needs
   email delivery, which the project does not have.
-- Evaluator token requests are not rate limited yet. Bound them at deployment.
+- Evaluator token and demo requests are not rate limited yet. Someone can start a new demo
+  for three more messages. The daily limit for everyone still holds.
 
 Function reference
 ------------------
@@ -124,6 +169,12 @@ Function reference
 .. autofunction:: normalize_allergens
 
 .. autofunction:: create_user
+
+.. autofunction:: create_demo
+
+.. autofunction:: demo_messages
+
+.. autofunction:: amazon_user
 
 .. autofunction:: log_in
 
@@ -141,9 +192,17 @@ Function reference
 
 .. autoexception:: EmailTaken
 
+.. autoexception:: NoAccount
+
 .. autoexception:: InvalidCredentials
 
 .. autoexception:: TooManyAttempts
+
+.. currentmodule:: twiggy.amazon
+
+.. autofunction:: account_id
+
+.. autoexception:: AmazonError
 
 Checks
 ------

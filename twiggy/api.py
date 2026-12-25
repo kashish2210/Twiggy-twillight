@@ -8,7 +8,8 @@ lists extra browser origins for ``/mcp``, separated by commas.
 A ``bedrock/`` model needs ``BEDROCK_API_KEY`` and uses ``BEDROCK_REGION``.
 ``GENIE_CHOICES`` lists more models that people may choose in the chat, separated by commas.
 ``TWIGGY_DAILY_CHATS`` and ``TWIGGY_DAILY_CHATS_EACH`` limit chat messages in a day, for
-everyone together and for each user.
+everyone together and for each user. ``TWIGGY_DEMO_CHATS`` is how many a demo user may send
+before signing up. ``AMAZON_CLIENT_ID`` and ``AMAZON_CLIENT_SECRET`` turn on Login with Amazon.
 """
 import asyncio
 import json
@@ -35,7 +36,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
-from twiggy import accounts, genie, mcp_server, memory, model, orders
+from twiggy import accounts, amazon, genie, mcp_server, memory, model, orders
 from twiggy.database import open_database, serve_database, transaction
 
 LOG = logging.getLogger("twiggy.api")
@@ -77,6 +78,12 @@ class Profile(BaseModel):
     budget: int
 
 
+class DemoProfile(Profile):
+    """Return a demo user's stored profile and how many chat messages are left."""
+
+    demo_messages_left: int
+
+
 class Login(BaseModel):
     """Carry an email and password."""
 
@@ -90,6 +97,24 @@ class SignUp(Login):
     """Carry login details and the first profile."""
 
     profile: ProfileInput
+
+
+class AmazonLogin(BaseModel):
+    """Carry what the browser brings back from Amazon."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    code: str = Field(min_length=1, max_length=1000)
+    verifier: str = Field(pattern=r"^[A-Za-z0-9._~-]{43,128}$", description="Unhashed PKCE secret of this browser.")
+    return_address: str = Field(max_length=300, pattern=r"^https?://", description="The address registered at Amazon.")
+    profile: ProfileInput | None = Field(None, description="Needed for a new account, unless a demo user signs up.")
+
+
+class SignInOptions(BaseModel):
+    """Say which ways to sign in this server offers."""
+
+    amazon_client_id: str | None = Field(description="Public ID for Login with Amazon, if it is set up.")
+    demo_messages: int = Field(description="Chat messages in a demo. 0 means no limit.")
 
 
 class Token(BaseModel):
@@ -364,8 +389,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
     Raises
     ------
     ValueError
-        If ``TWIGGY_STAGE_SECONDS`` is not a number above zero, or a daily limit is
-        not a whole number from 0.
+        If ``TWIGGY_STAGE_SECONDS`` is not a number above zero, a chat limit is
+        not a whole number from 0, or only one of the two Amazon settings is filled in.
     """
     database = database or os.environ.get("TWIGGY_DATABASE", "").strip() or "twiggy.db"
     bearer = HTTPBearer(auto_error=False)
@@ -374,10 +399,14 @@ def create_app(database=None, clock=time.time, ask_model=None):
     if not 0 < stage_seconds < float("inf"):
         raise ValueError("TWIGGY_STAGE_SECONDS must be a number above zero")
     limits = [os.environ.get("TWIGGY_DAILY_CHATS", "").strip() or "0",
-              os.environ.get("TWIGGY_DAILY_CHATS_EACH", "").strip() or "0"]
+              os.environ.get("TWIGGY_DAILY_CHATS_EACH", "").strip() or "0",
+              os.environ.get("TWIGGY_DEMO_CHATS", "").strip() or "3"]
     if not all(re.fullmatch("[0-9]{1,9}", limit) for limit in limits):
-        raise ValueError("TWIGGY_DAILY_CHATS and TWIGGY_DAILY_CHATS_EACH must be whole numbers from 0")
-    limits = [int(limit) for limit in limits]
+        raise ValueError("TWIGGY_DAILY_CHATS, TWIGGY_DAILY_CHATS_EACH and TWIGGY_DEMO_CHATS must be whole numbers from 0")
+    *limits, demo_limit = [int(limit) for limit in limits]
+    amazon_keys = [os.environ.get("AMAZON_CLIENT_ID", "").strip(), os.environ.get("AMAZON_CLIENT_SECRET", "").strip()]
+    if any(amazon_keys) and not all(amazon_keys):
+        raise ValueError("Set both AMAZON_CLIENT_ID and AMAZON_CLIENT_SECRET, or neither")
     if ask_model is None:
         others = filter(None, map(str.strip, os.environ.get("GENIE_CHOICES", "").split(",")))
         models = model.connect_models([os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL, *others],
@@ -428,6 +457,13 @@ def create_app(database=None, clock=time.time, ask_model=None):
 
     Caller = Annotated[tuple, Depends(current_token)]
 
+    def maybe_demo(sent: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+        """Return the ID behind a bearer that came with a sign-up, or None. Only a demo user's ID has an effect."""
+        with connect() as db:
+            return accounts.authenticate(db, sent.credentials, now=clock()) if sent else None
+
+    MaybeDemo = Annotated[int | None, Depends(maybe_demo)]
+
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, error: RequestValidationError):
         """Describe invalid input without repeating it, since it may hold a password."""
@@ -439,7 +475,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
     async def rejected_account(request: Request, error: accounts.AccountError):
         """Map a rejected account operation to its HTTP status."""
         statuses = {accounts.EmailTaken: 409, accounts.InvalidCredentials: 401,
-                    accounts.TooManyAttempts: 429}
+                    accounts.TooManyAttempts: 429, accounts.NoAccount: 404, amazon.AmazonError: 502}
         return JSONResponse({"detail": str(error)}, statuses.get(type(error), 422))
 
     @app.get("/logo.svg", include_in_schema=False)
@@ -461,13 +497,36 @@ def create_app(database=None, clock=time.time, ask_model=None):
             user_id = accounts.create_user(db, profile, now=clock())
             return Token(token=accounts.issue_token(db, user_id, now=clock()))
 
+    @app.get("/api/auth/options")
+    def sign_in_options() -> SignInOptions:
+        """Say whether Login with Amazon works here and how long a demo is."""
+        return SignInOptions(amazon_client_id=amazon_keys[0] or None, demo_messages=demo_limit)
+
+    @app.post("/api/auth/demo")
+    def start_demo(body: ProfileInput) -> Token:
+        """Create a demo user, who may send a few chat messages before signing up."""
+        profile = accounts.normalize_profile(**body.model_dump())
+        with connect() as db:
+            return Token(token=accounts.issue_token(db, accounts.create_demo(db, profile, now=clock()), now=clock()))
+
+    @app.post("/api/auth/amazon")
+    def amazon_log_in(body: AmazonLogin, demo_id: MaybeDemo) -> Token:
+        """Sign in with an Amazon account, or sign up. A demo user's bearer keeps the cart and chat."""
+        if not all(amazon_keys):
+            raise HTTPException(503, "Login with Amazon is not set up on this server")
+        profile = accounts.normalize_profile(**body.profile.model_dump()) if body.profile else None
+        found = amazon.account_id(body.code, body.verifier, body.return_address, *amazon_keys)
+        with connect() as db:
+            user_id = accounts.amazon_user(db, found, profile, now=clock(), demo_id=demo_id)
+            return Token(token=accounts.issue_token(db, user_id, now=clock()))
+
     @app.post("/api/auth/signup", status_code=201)
-    def sign_up(body: SignUp) -> Token:
-        """Register a user with a profile and return a bearer token."""
+    def sign_up(body: SignUp, demo_id: MaybeDemo) -> Token:
+        """Register a user with a profile. A demo user's bearer keeps the cart and chat."""
         profile = accounts.normalize_profile(**body.profile.model_dump())
         with connect() as db:
             user_id = accounts.create_user(db, profile, email=body.email, password=body.password,
-                                           now=clock())
+                                           now=clock(), demo_id=demo_id)
             return Token(token=accounts.issue_token(db, user_id, now=clock()))
 
     @app.post("/api/auth/login")
@@ -484,10 +543,14 @@ def create_app(database=None, clock=time.time, ask_model=None):
             accounts.revoke_token(db, caller[1])
 
     @app.get("/api/profile")
-    def read_profile(caller: Caller) -> Profile:
-        """Return the caller's own profile."""
+    def read_profile(caller: Caller) -> DemoProfile | Profile:
+        """Return the caller's own profile, and for a demo user how many chat messages are left."""
         with connect() as db:
-            return Profile(**accounts.get_profile(db, caller[0]))
+            stored = accounts.get_profile(db, caller[0])
+            used = accounts.demo_messages(db, caller[0]) if demo_limit else None
+        if used is None:
+            return Profile(**stored)
+        return DemoProfile(**stored, demo_messages_left=max(0, demo_limit - used))
 
     @app.put("/api/profile")
     def update_profile(body: ProfileInput, caller: Caller) -> Profile:
@@ -512,6 +575,11 @@ def create_app(database=None, clock=time.time, ask_model=None):
         """Count a message with its own connection."""
         with connect() as db:
             return genie.count_message(db, user_id, clock(), *limits, waiting=waiting)
+
+    def count_demo(user_id, add):
+        """Read or raise the number of a demo user's messages with its own connection."""
+        with connect() as db:
+            return accounts.demo_messages(db, user_id, add=add)
 
     def recall(user_id, arguments):
         """Look up past orders for Genie, or explain why the arguments are wrong."""
@@ -540,6 +608,10 @@ def create_app(database=None, clock=time.time, ask_model=None):
                 return ChatAnswer(turn=turn, **state["last"]["answer"])
             if body.turn != turn:
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
+            demo = await run_in_threadpool(count_demo, user_id, 0) if demo_limit else None
+            if demo is not None and demo >= demo_limit:
+                raise HTTPException(403, f"Your demo of {demo_limit} messages has ended. Create a free account to go on. "
+                                         "You keep your cart and this chat")
             if any(limits) and not await run_in_threadpool(count_chat, user_id, bool(state["pending"])):
                 raise HTTPException(429, "Genie has answered enough messages for today. Please come back tomorrow. "
                                          "Your cart and orders are safe")
@@ -563,6 +635,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
                     answer = await genie.take_turn(call, tools, models[chosen], state, body.text, tell)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
+            if demo is not None and answer["kind"] != "error":
+                await run_in_threadpool(count_demo, user_id, 1)
             return ChatAnswer(turn=turn + 1, **answer)
 
     @app.get("/api/models")
