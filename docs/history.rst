@@ -673,3 +673,28 @@ DOC-030 · A Docs button and formatted replies
   phone size. The manual's address answered.
 - **Limitations.** The address is fixed in the code, so a copy of the project must change it.
 - **Assistance.** Claude Code wrote the code and documentation. Owner review remains open.
+
+DOC-031 · Dish photos and ordering by tapping
+---------------------------------------------
+
+- **Scope.** Genie's answers now list the dishes that a reply names, found by ``named_dishes``
+  from tool results only. The page shows them as cards with a photo, **Add**, **−** and **+**,
+  keeps the cart above the message box, and offers likely next messages. ``"action":
+  "preview"`` shows the order without the AI model. An order that changed after its review
+  can be reviewed again but not approved. Each of the 46 foods on
+  the menu has one openly licensed photo. ``deploy/start.sh`` now builds one part at a time to
+  spare the 2 GB server, where a build of all parts at once had failed. Changed :doc:`web`, :doc:`genie` and :doc:`accounts`.
+- **Sources.** Photos and licenses come from Wikimedia Commons and are listed on the
+  ``/photo-credits.html`` page. Public food datasets were not used, because their pictures
+  belong to others or are for research only. The layout follows published advice: Nielsen
+  Norman Group on buttons beside free text, OpenAI on cards in a chat, and Baymard on plus
+  and minus buttons.
+- **Verification.** A test compares the photos with the food names of the challenge menu, and
+  a web test checks that each photo has a credit. The Python tests and the 22 web tests pass.
+  In a browser with a scripted model, adding, changing and removing dishes, switching
+  restaurant, reviewing, refusing, passing the budget and approving were done by tapping, at
+  widths from 320 to 1440 pixels. Real AI models were not used for this check.
+- **Limitations.** A reply that names a dish unclearly gets no card. The photos show the kind
+  of food, not the serving of a restaurant.
+- **Assistance.** Claude Code wrote the code and documentation and chose the photos by eye.
+  Owner review remains open.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, events, json, request, viewCart } from './api.js';
+import { ApiError, callTool, events, json, request } from './api.js';
+import { cartEdit, plainRefusal } from './cart.js';
 import { recordStatus } from './tracking.js';
 
 const emptyChat = { lines: [], turn: 0, last: null };
@@ -18,6 +19,8 @@ export function useWorkspace() {
   const [chat, setChat] = useState(emptyChat);
   const [cart, setCart] = useState(null);
   const [cartError, setCartError] = useState('');
+  const [edits, setEdits] = useState({});
+  const [cartProblem, setCartProblem] = useState(null);
   const [problem, setProblem] = useState('');
   const [pending, setPending] = useState(null);
   const [working, setWorking] = useState(false);
@@ -26,6 +29,12 @@ export function useWorkspace() {
   const turnRequest = useRef(null);
   const active = useRef(token);
   const cartVersion = useRef(0);
+  const cartNow = useRef(null);
+  const wanted = useRef(new Map());
+  const editing = useRef(null);
+
+  /** Keep the newest cart for the page and for the next edit. */
+  const keepCart = useCallback((saved) => { cartNow.current = saved; setCart(saved); }, []);
 
   const setSession = useCallback((next) => {
     active.current = next;
@@ -40,14 +49,18 @@ export function useWorkspace() {
     setProfile(null);
     setModels([]);
     setChat(emptyChat);
-    setCart(null);
+    keepCart(null);
     setCartError('');
+    wanted.current = new Map();
+    editing.current = null;
+    setEdits({});
+    setCartProblem(null);
     setPending(null);
     setLive(noSteps);
     setWorking(false);
     setProblem('');
     setLoading(Boolean(next));
-  }, []);
+  }, [keepCart]);
 
   const expire = useCallback(() => {
     setSession('');
@@ -59,14 +72,14 @@ export function useWorkspace() {
     const version = ++cartVersion.current;
     setCartError('');
     try {
-      const saved = await viewCart(session);
-      if (session === active.current && version === cartVersion.current) setCart(saved);
+      const saved = await callTool(session, 'view_cart');
+      if (session === active.current && version === cartVersion.current) keepCart(saved);
     } catch {
       if (session === active.current && version === cartVersion.current) {
         setCartError('Could not refresh your cart.');
       }
     }
-  }, []);
+  }, [keepCart]);
 
   useEffect(() => {
     if (!token) return;
@@ -132,10 +145,42 @@ export function useWorkspace() {
     }
   }
 
-  /** Send one message to the chosen model. A retry repeats the same message to the same model. Return false if refused. */
-  async function send(text, retry = false, model) {
+  /** Set how many of a dish the cart holds, without Genie. Quick taps join up, and edits run one at a time. */
+  async function changeDish(dish, quantity, replaceCart = false) {
     const session = active.current;
-    const message = retry ? pending : { turn: chat.turn, text: text.trim(), ...(model ? { model } : {}) };
+    if (!session) return;
+    wanted.current.set(dish.id, { quantity, replaceCart, name: dish.name, limits: chat.last?.limits });
+    setEdits(current => ({ ...current, [dish.id]: quantity }));
+    setCartProblem(null);
+    if (editing.current) return;
+    const run = editing.current = {};
+    while (editing.current === run && wanted.current.size) {
+      const [id, change] = wanted.current.entries().next().value;
+      wanted.current.delete(id);
+      try {
+        const edit = cartEdit(cartNow.current, id, change);
+        const saved = edit && await callTool(session, 'add_to_cart', edit);
+        if (editing.current !== run) return;
+        if (saved) {
+          ++cartVersion.current;
+          keepCart(saved);
+          setCartError('');
+        }
+      } catch (error) {
+        if (editing.current !== run) return;
+        if (error.code === 401) { expire(); return; }
+        setCartProblem({ id, text: error.status === 422 ? plainRefusal(error.message, id, change.name) : 'Could not change your cart. Try again.' });
+        void refreshCart(session);
+      }
+      if (!wanted.current.has(id)) setEdits(({ [id]: finished, ...rest }) => rest);
+    }
+    if (editing.current === run) editing.current = null;
+  }
+
+  /** Send one message to the chosen model. A retry repeats the same message to the same model. Return false if refused. */
+  async function send(text, retry = false, model, action) {
+    const session = active.current;
+    const message = retry ? pending : { turn: chat.turn, text: text.trim(), ...(model ? { model } : {}), ...(action ? { action } : {}) };
     if (!session || !profile || turnRequest.current || !message?.text || (pending && !retry)) return;
     const controller = new AbortController();
     turnRequest.current = controller;
@@ -162,11 +207,12 @@ export function useWorkspace() {
         } else if (data.type === 'done') {
           const answer = data.answer;
           setChat(current => ({ turn: answer.turn, last: answer, lines: [
-            ...current.lines, { role: 'user', text: message.text }, { role: 'assistant', text: answer.reply },
+            ...current.lines, { role: 'user', text: message.text }, { role: 'assistant', text: answer.reply, dishes: answer.dishes },
           ] }));
           setPending(null);
           setLive(noSteps);
-          void refreshCart(session);
+          if (answer.preview) { ++cartVersion.current; keepCart(answer.preview); }
+          else void refreshCart(session);
           if (profile.demo_messages_left != null) void refreshProfile(session);
           if (answer.kind === 'error') void refreshModels(session);
           return;
@@ -212,7 +258,7 @@ export function useWorkspace() {
     }
   }
 
-  return { token, profile, models, refreshModels, cart, cartError, chat, pending, live, loading, working,
+  return { token, profile, models, refreshModels, cart, cartError, edits, cartProblem, changeDish, chat, pending, live, loading, working,
     problem, setSession, logout, clearChat, send, saveProfile, refreshCart, expire };
 }
 

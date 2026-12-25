@@ -22,6 +22,9 @@ UNAVAILABLE = ("This AI model is currently not available, because its limit is r
 FULL_TURNS = 2
 KEPT_TURNS = 20
 NAME_LENGTH = 60
+MOST_DISHES = 8
+# The model reads this many dishes of each restaurant in a search.
+READ_DISHES = 5
 SECOND_APPROVAL_ABOVE = 2000
 WRITES = ("add_to_cart", "cancel_order")
 LIMITED = ("search_restaurants", "get_menu", "add_to_cart", "past_orders")
@@ -116,6 +119,72 @@ def read_answer(text):
     return "yes" if words in YES else "no" if words in NO else None
 
 
+def named_dishes(reply, found):
+    """Pick the dishes that a reply names, so that an app can show them with a button.
+
+    Parameters
+    ----------
+    reply : str
+        Genie's words.
+    found : list of dict
+        Dishes from tool results, each with ``id``, ``name``, ``price`` and a ``restaurant``
+        with its ``name``.
+
+    Returns
+    -------
+    list of dict
+        Entries of ``found`` in the order of the reply, at most ``MOST_DISHES``. A name that
+        fits several dishes counts only if the restaurant or the price tells them apart.
+
+    Examples
+    --------
+    >>> from twiggy.genie import named_dishes
+    >>> def dish(number, name, venue, price):
+    ...     return {"id": number, "name": name, "price": price, "restaurant": {"name": venue}}
+    >>> found = [dish("D1", "Masala Dosa", "Cafe 1", 90), dish("D2", "Masala Dosa", "Cafe 10", 80),
+    ...          dish("D3", "Masala Dosa (Large)", "Cafe 1", 120)]
+    >>> [dish["id"] for dish in named_dishes("**Masala Dosa (Large)** at Cafe 1, or Masala Dosa from Cafe 10.", found)]
+    ['D3', 'D2']
+    >>> named_dishes("Which Masala Dosa would you like?", found)
+    []
+    """
+    def plain(words):
+        """Compare words without regard to letter case and spacing."""
+        return " ".join(words.split()).casefold()
+    by_name = {}
+    for dish in found:
+        by_name.setdefault(plain(dish["name"]), {})[dish["id"]] = dish
+    if not by_name:
+        return []
+
+    def places(names, text):
+        """Find whole names in a text, the longest first."""
+        words = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+        return list(re.finditer(rf"(?<!\w)(?:{words})(?!\w)", text))
+    text, chosen = plain(reply), {}
+    # "Vada Pav (Large)" is another dish than "Vada Pav", even if only the second one was found.
+    spots = [spot for spot in places(by_name, text)
+             if not re.match(r"[\s*]*\([a-z]+\)", text[spot.end():])]
+    for number, spot in enumerate(spots):
+        fits = list(by_name[spot[0]].values())
+        if len(fits) > 1:
+            after = text[spot.end():spots[number + 1].start() if number + 1 < len(spots) else len(text)]
+            venues = {plain(dish["restaurant"]["name"]) for dish in fits}
+            near, before = places(venues, after), places(venues, text[:spot.start()])
+            venue = near[0][0] if near else before[-1][0] if before else None
+            prices = re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", after))
+            fits = [dish for dish in fits if venue in (None, plain(dish["restaurant"]["name"]))]
+            # A restaurant may list one name twice at different prices.
+            fits = [dish for dish in fits if str(dish["price"]) in prices] if len(fits) > 1 else fits
+            if len({(plain(dish["restaurant"]["name"]), dish["price"]) for dish in fits}) == 1:
+                # Even the price may be the same. Then take the one whose allergens the reply gives, or the first.
+                said = {tag for dish in fits for tag in dish.get("allergens", ()) if tag.replace("_", " ") in after}
+                fits = [next((dish for dish in fits if {*dish.get("allergens", ())} == said), fits[0])]
+        if len(fits) == 1:
+            chosen.setdefault(fits[0]["id"], fits[0])
+    return list(chosen.values())[:MOST_DISHES]
+
+
 def _money(amount):
     """Format rupees."""
     return f"₹{amount:,}"
@@ -139,13 +208,26 @@ def _shorten(tool, data):
         return {**data, "restaurants": [
             {"id": venue["id"], "name": venue["name"], "cuisine": venue["cuisine"], "rating": venue["rating"],
              "matching_dishes": len(venue["dishes"]),
-             "dishes": [{field: dish[field] for field in keep} for dish in venue["dishes"][:5]]}
+             "dishes": [{field: dish[field] for field in keep} for dish in venue["dishes"][:READ_DISHES]]}
             for venue in data["restaurants"]]}
     if tool == "get_menu":
         return {"restaurant": data["restaurant"], "blocked_dishes": sum(not dish["allowed"] for dish in data["dishes"]),
                 "dishes": [{key: value for key, value in dish.items() if key not in ("allowed", "blocked_by")}
                            for dish in data["dishes"] if dish["allowed"]]}
     return {key: value for key, value in data.items() if key not in ("confirmation_id", "deliver_to")}
+
+
+def _offered(tool, data):
+    """List the dishes of a search or menu that this user may order now."""
+    if tool == "search_restaurants":
+        menus = [(venue, venue["dishes"][:READ_DISHES]) for venue in data["restaurants"]]
+    elif tool == "get_menu" and data["restaurant"]["is_open"]:
+        menus = [(data["restaurant"], [dish for dish in data["dishes"] if dish["allowed"]])]
+    else:
+        return []
+    keep = ("id", "name", "veg_type", "spice_level", "allergens", "price", "rating")
+    return [{**{field: dish[field] for field in keep}, "eta_minutes": dish.get("eta_minutes"),
+             "restaurant": {"id": venue["id"], "name": venue["name"]}} for venue, dishes in menus for dish in dishes]
 
 
 def _count(number, thing):
@@ -220,7 +302,7 @@ class _Turn:
         self.tell = tell or (lambda event: None)
         self.draft = _Draft(self.tell)
         self.tools = [tool for tool in tools if tool["name"] != "place_order"]
-        self.trace, self.added = [], set()
+        self.trace, self.added, self.found = [], set(), []
         self.usage = {"model_calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0}
 
     async def call(self, tool, arguments=None):
@@ -236,6 +318,7 @@ class _Turn:
             raise
         if entry["ok"]:
             entry["result"] = _outcome(tool, answer)
+            self.found += _offered(tool, answer)
         else:
             entry["note"] = answer
         self.step(entry, "done" if entry["ok"] else "refused")
@@ -254,7 +337,8 @@ class _Turn:
 
     def answer(self, reply, kind="answer", **facts):
         """Build the public answer for this turn."""
-        return {"reply": reply, "kind": kind, "preview": None, "order": None, **facts,
+        return {"reply": reply, "kind": kind, "preview": None, "order": None, "dishes": [],
+                "limits": {"diet": self.state["diet"], "allergens": self.state["allergens"]}, **facts,
                 "calls": self.trace, "usage": self.usage}
 
     def show(self, offer, lead="Here is your order"):
@@ -270,9 +354,9 @@ class _Turn:
                "more before ordering." if step == "budget" else
                f"Reply yes to approve {_money(total)}. Above {_money(SECOND_APPROVAL_ABOVE)} I will ask once more before "
                "ordering." if total > SECOND_APPROVAL_ABOVE else "Reply yes to place this order.")
-        reply = (f"{lead} from {_name(offer['restaurant']['name'])}:\n{_lines(offer)}\nTotal {_money(total)}, about "
+        reply = (f"{lead} from {_name(offer['restaurant']['name'])}:\n{_lines(offer)}\n\nTotal {_money(total)}, about "
                  f"{offer['eta_minutes']} minutes, to {offer['deliver_to']}.{notices}\n{ask}")
-        shown = {key: value for key, value in offer.items() if key != "confirmation_id"}
+        shown = {key: value for key, value in offer.items() if key != "confirmation_id"} | {"over_budget": step == "budget"}
         return self.answer(reply, "approval", preview=shown)
 
     async def approved(self, pending):
@@ -302,7 +386,7 @@ class _Turn:
         order = result["order"]
         self.state.update(budget_ok=0, diet=None, allergens=[])
         return self.answer(f"Your order is placed. {_name(order['restaurant']['name'])}, {_money(order['total'])}, order "
-                           f"{order['order_id']}:\n{_lines(order)}\nStatus: {order['status']}.", "placed", order=order)
+                           f"{order['order_id']}:\n{_lines(order)}\n\nStatus: {order['status']}.", "placed", order=order)
 
     def remember(self, arguments):
         """Keep the strictest limits mentioned in this chat."""
@@ -423,34 +507,35 @@ class _Turn:
         raise ModelError("The model did not finish")
 
     def without_places(self, message):
-        """Hide delivery addresses that a shown preview put into the conversation."""
+        """Hide delivery addresses that a shown preview put into the conversation, and leave out the dish cards."""
         content = message["content"]
         for place in sorted(self.state["places"], key=len, reverse=True):
             content = content.replace(place, "the saved delivery place")
-        return {**message, "content": content}
+        return {"role": message["role"], "content": content}
 
     async def checked(self, reply):
-        """Correct a reply that claims an order the code did not place."""
+        """Correct a reply that claims an order the code did not place, and add the dishes that it names."""
+        dishes = named_dishes(reply, self.found)
         if CLAIM.search(reply):
             _, cart = await self.call("view_cart")
             if cart["lines"]:
                 reply += "\n\nNote from Twiggy: nothing in your current cart has been ordered."
             elif not any(entry["tool"] == "track_order" and entry["ok"] for entry in self.trace):
                 reply += "\n\nNote from Twiggy: this message did not place an order."
-        return self.answer(reply)
+        return self.answer(reply, dishes=dishes)
 
     async def failed(self, limited=False):
         """Explain a failure and show the real cart, since an edit may have been saved."""
         try:
             _, cart = await self.call("view_cart")
-            now = (f"Your cart has:\n{_lines(cart)}\nTotal {_money(cart['total'])}." if cart["lines"] else "Your cart is empty.")
+            now = (f"Your cart has:\n{_lines(cart)}\n\nTotal {_money(cart['total'])}." if cart["lines"] else "Your cart is empty.")
         except Exception:
             now = "Please check your cart before you continue."
         why = f"{UNAVAILABLE}." if limited else "Sorry, I could not finish that."
         return self.answer(f"{why} Nothing was ordered. {now}", "error")
 
 
-async def take_turn(call, tools, model, state, text, tell=None):
+async def take_turn(call, tools, model, state, text, tell=None, action=None):
     """Answer one user message and update the conversation.
 
     Parameters
@@ -473,11 +558,16 @@ async def take_turn(call, tools, model, state, text, tell=None):
     tell : callable, optional
         Receives progress as it happens. Each event is a dict with the ``type``
         ``step``, ``text`` or ``reset``.
+    action : str, optional
+        ``"preview"`` shows the order for approval without asking the model. The
+        text is then only what the conversation shows for the user.
 
     Returns
     -------
     dict
-        ``reply``, ``kind``, ``preview``, ``order``, ``calls`` and ``usage``.
+        ``reply``, ``kind``, ``preview``, ``order``, ``dishes``, ``limits``, ``calls``
+        and ``usage``. ``dishes`` are the ones that the reply names, as found by the
+        tools. ``limits`` hold the diet and allergens mentioned in this chat.
         ``kind`` is ``approval`` while a yes is awaited, ``placed`` after an
         order, ``error`` after a failure and otherwise ``answer``.
 
@@ -509,8 +599,14 @@ async def take_turn(call, tools, model, state, text, tell=None):
     turn = _Turn(call, tools, model, state, text, tell)
     pending, state["pending"] = state["pending"], None
     spoken = [{"role": "user", "content": text}]
-    decision = read_answer(text) if pending else None
-    if decision == "yes":
+    decision = read_answer(text) if pending and action is None else None
+    if action == "preview":
+        try:
+            good, offer = await turn.call("preview_order")
+            answer = turn.show(offer) if good else turn.answer(f"I cannot show an order yet. {offer}.")
+        except Exception:
+            answer = await turn.failed()
+    elif decision == "yes":
         try:
             answer = await turn.approved(pending)
         except Exception:
@@ -534,7 +630,7 @@ async def take_turn(call, tools, model, state, text, tell=None):
         said.pop("reasoning_details", None)
         for requested in said.get("tool_calls") or []:
             requested.pop("extra_content", None)
-    spoken.append({"role": "assistant", "content": answer["reply"]})
+    spoken.append({"role": "assistant", "content": answer["reply"], **({"dishes": answer["dishes"]} if answer["dishes"] else {})})
     state["turns"] = [*state["turns"], spoken][-KEPT_TURNS:]
     state["last"] = {"text": text, "answer": answer}
     return answer

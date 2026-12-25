@@ -70,8 +70,8 @@ export async function* events(response) {
   }
 }
 
-/** Call only the read-only cart tool through the same MCP surface available to external clients. */
-export async function viewCart(token) {
+/** Call one cart tool through the same MCP surface available to external clients. A refusal has the status 422. */
+export async function callTool(token, name, args = {}) {
   const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
     import('@modelcontextprotocol/sdk/client/index.js'),
     import('@modelcontextprotocol/sdk/client/streamableHttp.js'),
@@ -82,8 +82,8 @@ export async function viewCart(token) {
   const client = new Client({ name: 'twiggy-web', version: '0.1.0' });
   try {
     await client.connect(transport);
-    const result = await client.callTool({ name: 'view_cart', arguments: {} });
-    if (result.isError) throw new Error('Twiggy could not load your cart.');
+    const result = await client.callTool({ name, arguments: args });
+    if (result.isError) throw new ApiError(422, result.content[0].text.replace(`Error executing tool ${name}: `, ''));
     return result.structuredContent || JSON.parse(result.content[0].text);
   } finally {
     await client.close();

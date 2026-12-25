@@ -98,7 +98,8 @@ Try a demo first
 ----------------
 
 **Try demo** on the web page creates a demo user, who may send three chat messages. A
-message that Genie could not finish does not count. After the third answer the page asks for
+message that Genie could not finish does not count, and neither do cart changes and
+**Review order**. After the third answer the page asks for
 an account, and chat returns 403. This also applies to a yes that a shown order waits for.
 
 Signing up with the demo's bearer keeps the same user, so the cart, the chat and that order

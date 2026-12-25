@@ -27,6 +27,16 @@ function draw(tokens = []) {
   });
 }
 
+/** Leave out the list rows whose dish already has a card with the same facts. Other words stay. */
+export function withoutCards(tokens, dishes = []) {
+  const names = dishes.map(dish => dish.name.toLowerCase());
+  if (!names.length) return tokens;
+  return tokens.map(token => token.type !== 'list' ? token : { ...token, items: token.items.filter(item => {
+    const row = item.text.replaceAll('*', '').toLowerCase();
+    return row.length > 260 || !names.some(name => row.includes(name));
+  }) }).filter(token => token.type !== 'list' || token.items.length);
+}
+
 /** Hide a bold mark whose other half has not arrived yet, so a streamed reply does not flicker. */
 export function closeBold(text) {
   const ready = text.replace(/\*+$/, '');
@@ -35,6 +45,7 @@ export function closeBold(text) {
 }
 
 /** Show one of Genie's replies with its bold words, lists and tables. */
-export function Reply({ text, live = false }) {
-  return h('div', { className: 'reply' }, draw(marked.lexer(live ? closeBold(text) : text, { gfm: true, breaks: true })));
+export function Reply({ text, live = false, dishes }) {
+  const tokens = marked.lexer(live ? closeBold(text) : text, { gfm: true, breaks: true });
+  return h('div', { className: 'reply' }, draw(withoutCards(tokens, dishes)));
 }

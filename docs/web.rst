@@ -39,6 +39,36 @@ for local work.
 Genie's replies show bold words, lists and tables. A model writes that text, so links,
 pictures and HTML in it are never active.
 
+Order by tapping
+----------------
+
+When Genie names dishes, each one appears as a card with its photo, price, rating, time,
+spice and allergens. The whole order can be made in the chat:
+
+1. Press **Add** on a card, then **−** and **+** to change the quantity.
+2. The bar above the message box shows the cart. Press **Change** to edit it.
+3. Press **Review order**, check the order and press **Approve**.
+
+These buttons use the cart tools directly, so they work at once and use no AI message. The
+diet and allergen rules apply as always. A dish from a second restaurant asks before it
+starts a new cart. If the quantities change after a review, **Approve** gives way to
+**Review again**. The buttons under a reply send a suggested message to Genie, and typing
+always works too.
+
+Dish photos
+-----------
+
+The menu has 3,000 dishes but only 46 foods, some in sizes such as "(Large)". Each food has
+one photo in ``web/public/dishes/``, chosen by eye and found by the exact name of the dish. A
+dish with another name gets a pixel bag, never a photo of something else. The photos show the
+food, not the serving of a restaurant. Authors and licenses are on the ``/photo-credits.html``
+page. To add a food, add its photo, its credit and its name in ``web/src/photos.js``, then run:
+
+.. code-block:: console
+
+   npm --prefix web test
+   uv run python -m unittest tests.test_photos
+
 Customize the workspace
 -----------------------
 

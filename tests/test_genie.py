@@ -182,9 +182,11 @@ class Conversation(Chat):
         self.start(budget=500)
         shown = self.say("two dosas", ("add_to_cart", {"dish_id": "D0001", "quantity": 2}), PREVIEW)
         self.assertIn("₹186 over your budget", shown["reply"])
+        self.assertTrue(shown["preview"]["over_budget"])
         agreed = self.say("yes")
         self.assertEqual((agreed["kind"], self.orders()), ("approval", 0))
         self.assertIn("Reply yes to place this order", agreed["reply"])
+        self.assertFalse(agreed["preview"]["over_budget"])
         self.say("make it three", ("add_to_cart", {"dish_id": "D0001", "mode": "set", "quantity": 3}), PREVIEW)
         self.assertEqual((self.say("yes")["kind"], self.orders()), ("approval", 0))
         self.assertEqual((self.say("yes")["kind"], self.orders()), ("placed", 1))
@@ -418,16 +420,18 @@ class Conversation(Chat):
             say(1, "Hello.")
             say(2, "Hello again.")
             self.assertEqual(left(), 1)
-            self.assertEqual(say(3, ("add_to_cart", {"dish_id": "D0001"}), PREVIEW, text="one dosa").json()["kind"], "approval")
+            client.post("/api/chat", headers=auth, json={"turn": 3, "text": "Review my order", "action": "preview"})
+            self.assertEqual(left(), 1, "a review uses no message")
+            self.assertEqual(say(4, ("add_to_cart", {"dish_id": "D0001"}), PREVIEW, text="one dosa").json()["kind"], "approval")
             asked = len(script.seen)
-            refused = say(4, "Never sent.", text="yes")
+            refused = say(5, "Never sent.", text="yes")
             self.assertEqual((refused.status_code, len(script.seen), left()), (403, asked, 0))
             self.assertIn("Create a free account", refused.json()["detail"])
             token = client.post("/api/auth/signup", headers=auth, json={
                 "email": "a@example.com", "password": "eight or more", "profile": person}).json()["token"]
             auth = {"Authorization": f"Bearer {token}"}
             self.assertIsNone(left())
-            self.assertEqual(say(4, text="yes").json()["kind"], "placed")
+            self.assertEqual(say(5, text="yes").json()["kind"], "placed")
             with mock.patch.dict(os.environ, {"TWIGGY_DEMO_CHATS": "0"}), \
                     TestClient(create_app(self.path, clock=lambda: NOW, ask_model=script)) as free:
                 demo = {"Authorization": f"Bearer {free.post('/api/auth/demo', json=person).json()['token']}"}
@@ -526,6 +530,52 @@ class Conversation(Chat):
                 TestClient(create_app(self.path, clock=lambda: NOW)) as client:
             self.assertEqual(client.post("/api/chat", headers=self.auth, json={"turn": 0, "text": "hi"}).status_code, 503)
             self.assertEqual(client.get("/api/profile", headers=self.auth).status_code, 200)
+
+
+class DishCards(Chat):
+    """Check the facts that the page shows beside a reply, and the order review without the model."""
+
+    def test_named_dishes_come_from_the_tools(self):
+        """Only dishes that the reply names and the search found become cards, and the model never sees them."""
+        found = self.mcp("search_restaurants", dish_name="dosa", page_size=20)["restaurants"]
+        first, second = [(venue, venue["dishes"][0]) for venue in found][:2]
+        words = "\n".join(f"- **{dish['name']}** from {venue['name']}, ₹{dish['price']}" for venue, dish in (second, first))
+        search = ("search_restaurants", {"dish_name": "dosa", "page_size": 20, "exclude_allergens": ["peanut"]})
+        answer = self.say("a dosa without peanut", search, f"Try these:\n{words}\n- Made Up Dosa, ₹10")
+        self.assertEqual([card["id"] for card in answer["dishes"]], [second[1]["id"], first[1]["id"]])
+        card = answer["dishes"][0]
+        self.assertEqual((card["name"], card["price"], card["allergens"], card["eta_minutes"], card["restaurant"]),
+                         (second[1]["name"], second[1]["price"], second[1]["allergens"], second[1]["eta_minutes"],
+                          {"id": second[0]["id"], "name": second[0]["name"]}))
+        self.assertEqual(answer["limits"], {"diet": None, "allergens": ["peanut"]})
+        history = self.client.get("/api/chat", headers=self.auth).json()
+        self.assertEqual([len(line["dishes"]) for line in history["lines"]], [0, 2])
+        self.assertEqual(self.say("thanks", "You are welcome.")["dishes"], [])
+        shown = [said for said in json.loads(self.model.seen[-1]) if said["role"] == "assistant"]
+        self.assertTrue(shown and all("dishes" not in said for said in shown))
+
+    def test_review_needs_no_model(self):
+        """A tap on Review order shows the real cart, and only a yes to it orders."""
+        def review(text="Review my order"):
+            """Ask for the preview as the page does."""
+            response = self.client.post("/api/chat", headers=self.auth, json={
+                "turn": self.turn, "text": text, "action": "preview"})
+            self.turn = response.json()["turn"]
+            return response.json()
+        empty = review()
+        self.assertEqual((empty["kind"], empty["usage"]["model_calls"]), ("answer", 0))
+        self.mcp("add_to_cart", dish_id="D0001", quantity=2)
+        shown = review()
+        self.assertEqual((shown["kind"], shown["preview"]["item_count"], shown["usage"]["model_calls"]), ("approval", 2, 0))
+        self.assertNotIn("confirmation_id", json.dumps(shown))
+        self.assertEqual((review("yes")["kind"], self.orders()), ("approval", 0), "a review never approves")
+        self.mcp("add_to_cart", dish_id="D0001", quantity=1, mode="set")
+        changed = self.say("yes")
+        self.assertEqual((changed["kind"], changed["preview"]["item_count"], self.orders()), ("approval", 1, 0),
+                         "a yes to an old amount orders nothing")
+        self.assertEqual((self.say("yes")["kind"], self.orders()), ("placed", 1))
+        self.assertEqual(self.client.post("/api/chat", headers=self.auth, json={
+            "turn": self.turn, "text": "x", "action": "place"}).status_code, 422)
 
 
 class LostReplies(unittest.TestCase):

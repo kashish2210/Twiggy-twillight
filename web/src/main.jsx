@@ -79,7 +79,7 @@ export default function App() {
   }, [usesDrawers]);
 
   /** Send an explicit utterance when the profile is ready, or invite the user to start a session. */
-  function send(text) {
+  function send(text, action) {
     const utterance = text.trim();
     if (!utterance || work.pending || work.working || work.loading) return;
     if (!work.token) {
@@ -95,7 +95,13 @@ export default function App() {
     }
     setDraft(current => current.trim() === utterance ? '' : current);
     // A refused message goes back into the box, ready for another model or another day.
-    void work.send(utterance, false, model).then(sent => { if (sent === false) setDraft(current => current || utterance); });
+    void work.send(utterance, false, model, action).then(sent => { if (sent === false && !action) setDraft(current => current || utterance); });
+  }
+
+  /** Show the order for approval in the chat. It needs no AI model and no demo message. */
+  function review() {
+    setDrawer(null);
+    send('Review my order', 'preview');
   }
 
   function openProfile() {
@@ -137,13 +143,13 @@ export default function App() {
     onHome={() => { setDrawer(null); document.querySelector('.composer textarea')?.focus(); }}
     onClear={clearConversation} onProfile={openProfile} onSettings={() => setDrawer('settings')}
     onConnect={() => { setDrawer(null); setCopied(false); setDialog('connect'); }} />;
-  const chat = <ChatPanel work={work} draft={draft} setDraft={setDraft} onSend={send}
+  const chat = <ChatPanel work={work} draft={draft} setDraft={setDraft} onSend={text => send(text)} onReview={review}
     model={model} onModel={next => setPreferences(value => ({ ...value, model: next }))}
     demoLeft={demoLeft} onSignUp={() => setDialog('signup')}
     {...animation} inlineTracking={usesDrawers && drawer !== 'order' ? tracking : null}
-    showSteps={preferences.showSteps} onTrack={openTracking} />;
+    showSteps={preferences.showSteps} onTrack={openTracking} progress={tracking.events.at(-1)} />;
   const order = <OrderPanel work={work} tracking={tracking} tab={tab} onTab={setTab} animation={animation}
-    openAccount={openProfile} send={send} retry={() => setRetryTracker(n => n + 1)} />;
+    openAccount={openProfile} review={review} retry={() => setRetryTracker(n => n + 1)} />;
 
   return <XProvider theme={{
     algorithm: theme.darkAlgorithm,

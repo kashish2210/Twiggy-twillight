@@ -1,0 +1,58 @@
+/* Dish photos, cards and quantity buttons in the chat and the cart. */
+.dish-photo { display: grid; place-items: center; overflow: hidden; background: var(--tile); border-radius: 3px; color: var(--muted) }
+.dish-photo img { display: block; width: 100%; height: 100%; object-fit: cover }
+.conversation .bubbles .ant-bubble:has(.dish-cards) { width: 100%; max-width: 100%; padding-inline-end: 0 }
+.bubbles .ant-bubble:has(.dish-cards) .ant-bubble-body { flex: 1 1 100%; min-width: 0 }
+.bubbles .ant-bubble-footer { width: 100%; min-width: 0 }
+.dish-cards { width: 100%; min-width: 0; box-sizing: border-box; list-style: none; margin: 4px 0 0; padding: 2px 4px 6px 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)) }
+.dish-card { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; box-shadow: 3px 3px #0c0c0d; font-size: 12px }
+.dish-card > .dish-photo { aspect-ratio: 4 / 3; border-radius: 2px 2px 0 0; font-size: 34px }
+.dish-facts { display: flex; flex-direction: column; gap: 5px; padding: 11px 11px 0; color: var(--muted); line-height: 1.4; flex: 1 }
+.dish-facts strong { color: var(--ink); font-size: 13.5px; overflow-wrap: anywhere }
+.has-allergens { color: #ffc9a0 }
+.veg-mark { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; border: 1.5px solid #5fc46b; background: radial-gradient(circle, #5fc46b 0 3px, transparent 3.5px) }
+.veg-mark.egg { border-color: #f0c04a; background: radial-gradient(circle, #f0c04a 0 3px, transparent 3.5px) }
+.veg-mark.nonveg { border-color: #e8705f; background: radial-gradient(circle, #e8705f 0 3px, transparent 3.5px) }
+.dish-buy { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px 11px; min-height: 57px }
+.dish-buy b { font-size: 15px }
+.add-dish.ant-btn { height: 36px; border-color: var(--accent); color: var(--accent); background: transparent; font-weight: 650 }
+.stepper { display: inline-flex; align-items: center; border-radius: 3px; background: var(--accent); color: var(--paper) }
+.stepper button { width: 36px; height: 36px; border: 0; background: none; color: inherit; cursor: pointer; font-size: 13px }
+.stepper button:disabled { opacity: .5; cursor: default }
+.stepper button:not(:disabled):active { background: rgb(0 0 0 / 18%) }
+.stepper output { min-width: 20px; text-align: center; font-weight: 750; font-size: 13px }
+.dish-swap { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; padding: 10px 11px 11px }
+.dish-swap > span { flex: 1 1 100%; line-height: 1.45 }
+.dish-problem { margin: 0; padding: 0 11px 11px; color: #ffa597; line-height: 1.45 }
+.cart-lines .cart-line { align-items: center; gap: 10px }
+.cart-lines .dish-photo { flex: none; width: 46px; height: 46px; font-size: 18px }
+.line-side { flex: none!important; display: flex; flex-direction: column; align-items: flex-end; gap: 6px }
+.line-side .stepper button { width: 30px; height: 30px }
+.cart-bar { border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--border)); border-radius: 3px; background: var(--surface); box-shadow: 3px 3px #0c0c0d; margin-bottom: 12px; padding: 8px 10px; font-size: 12px }
+.cart-bar .cart-lines { max-height: 34dvh; overflow-y: auto }
+.cart-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.cart-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer }
+.cart-toggle > span:last-child { min-width: 0 }
+.cart-toggle small { display: block; margin-top: 2px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.photo-stack { display: flex; flex: none }
+.photo-stack .dish-photo { width: 34px; height: 34px; border: 2px solid var(--surface); font-size: 14px }
+.photo-stack .dish-photo + .dish-photo { margin-left: -14px }
+.approval-card { max-width: 560px; margin: 13px 0; padding: 13px; border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--border)); border-radius: 3px; background: var(--surface); box-shadow: 3px 3px #0c0c0d; font-size: 13px }
+.approval-card .cart-venue .pixel-icon { color: var(--accent); vertical-align: -2px }
+.approval-actions { display: flex; gap: 10px }
+.approval-actions .ant-btn { flex: 1; height: 40px }
+.next-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px }
+.next-steps button { min-height: 34px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 3px; background: var(--panel); color: var(--ink); font-size: 12px; cursor: pointer }
+.next-steps button:hover:not(:disabled) { border-color: var(--accent) }
+.next-steps button:disabled { opacity: .5; cursor: default }
+@media (pointer: coarse) {
+  .stepper button, .line-side .stepper button { width: 42px; height: 42px }
+  .add-dish.ant-btn, .next-steps button { min-height: 42px }
+}
+/* On a phone the cards slide sideways, so that the reply stays short. The next card shows at the edge. */
+@container (max-width: 560px) {
+  .dish-cards { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin }
+  .dish-card { flex: 0 0 min(230px, 72cqw); scroll-snap-align: start }
+}
+.settings-links { margin-top: 16px; font-size: 12px; color: var(--muted) }
+.settings-links a { color: var(--accent) }

@@ -134,6 +134,8 @@ class ChatMessage(BaseModel):
     turn: int = Field(ge=0, description="Finished turns the sender has seen, from the last answer. Start at 0.")
     text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
     model: str | None = Field(None, max_length=200, description="An id from /api/models. The default is the first one.")
+    action: Literal["preview"] | None = Field(
+        None, description="'preview' shows the order for approval without the AI model. The text is only kept in the chat.")
 
 
 class ModelChoice(BaseModel):
@@ -182,6 +184,34 @@ class ModelUsage(BaseModel):
     cost: float | None = Field(description="US dollars reported by OpenRouter.")
 
 
+class NamedRestaurant(BaseModel):
+    """Name the restaurant of a dish."""
+
+    id: str
+    name: str
+
+
+class NamedDish(BaseModel):
+    """Describe a dish that Genie's reply names, with facts from the menu and not from the model."""
+
+    id: str
+    name: str
+    veg_type: Literal["veg", "egg", "nonveg"]
+    spice_level: int
+    allergens: list[str]
+    price: int
+    rating: float
+    eta_minutes: int | None = Field(description="Preparation plus travel, if the search gave it.")
+    restaurant: NamedRestaurant
+
+
+class ChatLimits(BaseModel):
+    """Return the limits that the user mentioned in this chat, on top of the saved profile."""
+
+    diet: str | None = None
+    allergens: list[str] = []
+
+
 class ChatAnswer(BaseModel):
     """Return Genie's answer to one message."""
 
@@ -191,6 +221,8 @@ class ChatAnswer(BaseModel):
         description="'approval' means a yes is awaited. Only 'placed' means that something was ordered.")
     preview: dict | None = Field(description="The cart shown for approval, without its confirmation ID.")
     order: dict | None
+    dishes: list[NamedDish] = Field([], description="Dishes named in the reply that this user may order.")
+    limits: ChatLimits = Field(ChatLimits(), description="Send these along when the user adds a dish from this chat.")
     calls: list[ToolCall]
     usage: ModelUsage
 
@@ -200,6 +232,7 @@ class ChatLine(BaseModel):
 
     role: Literal["user", "assistant"]
     text: str
+    dishes: list[NamedDish] = []
 
 
 class ChatHistory(BaseModel):
@@ -638,10 +671,12 @@ def create_app(database=None, clock=time.time, ask_model=None):
             if demo is not None and demo >= demo_limit:
                 raise HTTPException(403, f"Your demo of {demo_limit} messages has ended. Create a free account to go on. "
                                          "You keep your cart and this chat")
-            if not available(chosen) and not state["pending"]:
-                # Refused before it counts. An answer to a shown order goes on, because a yes needs no model.
+            # Neither a yes to a shown order nor a tap on Review order needs the model.
+            simple = bool(state["pending"] or body.action)
+            if not available(chosen) and not simple:
+                # Refused before it counts.
                 raise HTTPException(503, genie.UNAVAILABLE)
-            if any(limits) and not await run_in_threadpool(count_chat, user_id, bool(state["pending"])):
+            if any(limits) and not await run_in_threadpool(count_chat, user_id, simple):
                 raise HTTPException(429, "Genie has answered enough messages for today. Please come back tomorrow. "
                                          "Your cart and orders are safe")
             # Genie is an ordinary MCP client. It uses the public endpoint with the user's own token.
@@ -661,10 +696,10 @@ def create_app(database=None, clock=time.time, ask_model=None):
                         return True, result.structured_content
                     tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
                              for tool in (await client.list_tools()).tools] + [MEMORY_TOOL]
-                    answer = await genie.take_turn(call, tools, watched(chosen), state, body.text, tell)
+                    answer = await genie.take_turn(call, tools, watched(chosen), state, body.text, tell, body.action)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
-            if demo is not None and answer["kind"] != "error":
+            if demo is not None and answer["kind"] != "error" and body.action is None:
                 await run_in_threadpool(count_demo, user_id, 1)
             return ChatAnswer(turn=turn + 1, **answer)
 
@@ -729,7 +764,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
         """Return the caller's recent conversation."""
         with connect() as db:
             turn, state = genie.load_chat(db, caller[0])
-        lines = [ChatLine(role=said["role"], text=said["content"])
+        lines = [ChatLine(role=said["role"], text=said["content"], dishes=said.get("dishes", []))
                  for spoken in state["turns"] for said in (spoken[0], spoken[-1])]
         last = ChatAnswer(turn=turn, **state["last"]["answer"]) if state["last"] else None
         return ChatHistory(turn=turn, lines=lines, last=last)

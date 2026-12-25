@@ -8,7 +8,7 @@ request. The code decides everything about ordering.
 .. note::
 
    The ordering rules are tested with a scripted stand-in, and the judgement of a real
-   model in the :doc:`evaluation`. There is no chat page yet, only the requests below.
+   model in the :doc:`evaluation`. The :doc:`web app <web>` uses the requests below.
 
 Set up
 ------
@@ -105,8 +105,8 @@ Send a message
 
 Send this to ``POST /api/chat`` with the user's bearer. To use another model than the
 default, add ``model`` with an ``id`` from ``GET /api/models``. The answer has ``turn``,
-``reply``, ``kind``, ``preview``, ``order``, ``calls`` and ``usage``. Send the
-returned ``turn`` with the next message.
+``reply``, ``kind``, ``preview``, ``order``, ``dishes``, ``limits``, ``calls`` and ``usage``.
+Send the returned ``turn`` with the next message.
 
 .. list-table::
    :header-rows: 1
@@ -122,6 +122,17 @@ returned ``turn`` with the next message.
      - ``order`` holds the order. No other kind means that something was ordered.
    * - ``error``
      - Something failed. The reply shows the real cart.
+
+``dishes`` holds the dishes that the reply names, for cards with a button. Their ID, price,
+allergens and minutes come from the tools of the same message, never from the model's words.
+A dish that the reply names in an unclear way is left out. ``limits`` holds the diet and
+allergens mentioned in the chat. Send them as ``diet`` and ``exclude_allergens`` when a tap
+adds a dish with ``add_to_cart``. See :doc:`tools`.
+
+To show the order for approval without the model, add ``"action": "preview"``. The text is
+then only what the chat shows for the user. This uses no demo message, and only a yes in the
+next message can approve the order. If ``preview.over_budget`` is true, that yes only allows the
+higher price, and Genie asks once more before it orders.
 
 ``turn`` ties each message to the reply it answers. Repeating a message after a lost
 reply returns the same answer. A yes from an old tab gets 409, so it cannot approve
@@ -266,6 +277,8 @@ Function reference
 .. autofunction:: new_chat
 
 .. autofunction:: load_chat
+
+.. autofunction:: named_dishes
 
 .. autofunction:: count_message
 

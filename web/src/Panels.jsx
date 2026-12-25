@@ -4,6 +4,7 @@ import { Bubble, Conversations, Prompts, Sender, ThoughtChain } from '@ant-desig
 import { CheckOutlined, EllipsisOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { diets, prompts, stages } from './content.js';
 import { defaults, modelOptions, pixelAccents, rupees } from './preferences.js';
+import { ApprovalCard, CartBar, CartLines, DishCards, NextSteps } from './Dishes.jsx';
 import { Reply } from './markdown.js';
 import { PixelIcon } from './PixelArt.jsx';
 import { LetterRings, MotionButton, PixelGenie } from './PixelGenie.jsx';
@@ -72,7 +73,7 @@ function Activity({ steps, streaming }) {
 }
 
 /** Keep the approved order's scene visible beside chat when tracking lives in a drawer. */
-function FinalCard({ answer, disabled, send, onTrack, inlineTracking, animation }) {
+function FinalCard({ answer, work, disabled, send, review, onTrack, inlineTracking, animation }) {
   if (!answer) return null;
   const { kind, preview, order } = answer;
   if (kind === 'placed' && order) return <div className="placed-card">
@@ -84,18 +85,18 @@ function FinalCard({ answer, disabled, send, onTrack, inlineTracking, animation 
     </div>
   </div>;
   if (kind !== 'approval') return null;
+  if (preview) return <ApprovalCard preview={preview} work={work} send={send} review={review} disabled={disabled} />;
   return <div className="final-card">
     <span className="final-mark"><PixelIcon name="shield" /></span>
-    <div><strong>{preview ? 'Review your order' : 'Another confirmation is needed'}</strong>
-      <small>{preview ? [rupees(preview.total), preview.eta_minutes != null && preview.eta_minutes + ' min'].filter(Boolean).join(' · ') : 'Read Genie’s latest message before replying.'}</small></div>
-    <Button disabled={disabled} onClick={() => send('no')}>Reply no</Button>
-    <Button type="primary" disabled={disabled} onClick={() => send('yes')}>Reply yes</Button>
+    <div><strong>Another confirmation is needed</strong><small>Read Genie’s latest message before replying.</small></div>
+    <Button disabled={disabled} onClick={() => send('no')}>Not now</Button>
+    <Button type="primary" disabled={disabled} onClick={() => send('yes')}>Yes, place the order</Button>
   </div>;
 }
 
 /** Display streamed chat, pixel reactions and an input that submits only explicit user replies. */
 export const ChatPanel = forwardRef(function ChatPanel({
-  work, draft, setDraft, onSend, model, onModel, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking, demoLeft, onSignUp,
+  work, draft, setDraft, onSend, onReview, model, onModel, showSteps, onTrack, motion, reducedMotion, toggleMotion, inlineTracking, progress, demoLeft, onSignUp,
 }, ref) {
   const scroll = useRef(null);
   const bottom = useRef(null);
@@ -105,15 +106,25 @@ export const ChatPanel = forwardRef(function ChatPanel({
   const animation = { motion, reducedMotion, toggleMotion };
   const items = work.chat.lines.map((line,index) => ({
     key: String(index), role: line.role === 'assistant' ? 'ai' : 'user', content: line.text,
+    ...(line.dishes?.length ? { extraInfo: { dishes: line.dishes }, footer: <DishCards dishes={line.dishes} work={work} /> } : {}),
   }));
   if (work.pending) items.push({ role:'user', key:'pending', content:work.pending.text });
   if (work.live.text) items.push({ role:'ai', key:'live', content:work.live.text });
   const trace = work.pending ? work.live.steps : work.chat.last?.calls || [];
+  // Whoever sends something or presses Review order wants to see the answer, wherever they had scrolled to.
+  useEffect(() => { if (work.pending) nearEnd.current = true; }, [work.pending]);
   useEffect(() => {
     if (scroll.current && bottom.current) {
       if (!hasChat) scroll.current.scrollTop = 0;
-      else if (nearEnd.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+      else if (nearEnd.current) {
+        const follow = () => { if (nearEnd.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; };
+        follow();
+        // Cards and bubbles take a moment to get their final height.
+        const late = setTimeout(follow, 350);
+        return () => clearTimeout(late);
+      }
     }
+    return undefined;
   }, [work.chat.lines, work.pending, work.live, hasChat, inlineOrderId]);
 
   return <section className="chat-panel" ref={ref} aria-label="Chat with Genie" data-motion={motion ? 'play' : 'stop'}>
@@ -129,19 +140,21 @@ export const ChatPanel = forwardRef(function ChatPanel({
           <div><h1>Chat with Genie</h1><small>Tell Genie what you’d like to eat</small></div></div>
         <Bubble.List className="bubbles" items={items} autoScroll={false} role={{
           ai: { placement:'start', variant:'outlined', shape:'corner',
-            contentRender: (text, { key }) => <Reply text={text} live={key === 'live'} /> },
+            contentRender: (text, { key, extraInfo }) => <Reply text={text} live={key === 'live'} dishes={extraInfo?.dishes} /> },
           user: { placement:'end', variant:'filled', shape:'corner' },
         }} />
         {showSteps && <Activity steps={trace} streaming={work.working} />}
         {work.working && !work.live.text && <p className="waiting" role="status"><LoadingOutlined /> Waiting for Genie’s reply</p>}
-        {!work.pending && <FinalCard answer={work.chat.last} disabled={work.working} send={onSend} onTrack={onTrack}
+        {!work.pending && <FinalCard answer={work.chat.last} work={work} disabled={work.working} send={onSend} review={onReview} onTrack={onTrack}
           inlineTracking={inlineTracking} animation={animation} />}
+        {!work.pending && <NextSteps answer={work.chat.last} cart={work.cart} progress={progress} send={onSend} disabled={work.working} />}
       </div>}
       <div ref={bottom} />
     </div>
     <div className="composer">
       {work.problem && <Alert type="warning" showIcon message={work.problem}
         action={work.pending && !work.working ? <Button size="small" onClick={() => work.send('', true)}>Reconnect</Button> : null} />}
+      {hasChat && (work.pending || work.chat.last?.kind !== 'approval') && <CartBar work={work} review={onReview} disabled={work.working || Boolean(work.pending)} />}
       <div className="composer-row">
         {hasChat && <PixelGenie compact motion={motion} working={work.working} replyTurn={work.chat.turn} />}
         <Sender value={draft} onChange={setDraft} onSubmit={onSend}
@@ -166,7 +179,8 @@ export const ChatPanel = forwardRef(function ChatPanel({
 });
 
 /** Render current cart facts and theme the empty illustration without changing its account action. */
-function CartPane({ cart, error, token, refresh, openAccount, send }) {
+function CartPane({ work, openAccount, review }) {
+  const { cart, cartError: error, token, refreshCart: refresh } = work;
   if (error) return <Alert message={error} type="warning" action={<Button size="small" onClick={() => refresh()}>Retry</Button>} />;
   if (token && !cart) return <Skeleton active paragraph={{rows:3}} />;
   if (!cart?.lines?.length) return <div className="cart-empty">
@@ -177,14 +191,10 @@ function CartPane({ cart, error, token, refresh, openAccount, send }) {
   </div>;
   return <div className="cart-filled">
     <div className="cart-venue"><strong>{cart.restaurant?.name}</strong><span>{cart.eta_minutes != null && cart.eta_minutes + ' min'}</span></div>
-    {cart.lines.map(line => <div className="cart-line" key={line.dish_id}>
-      <span className="quantity">{line.quantity}×</span><div><strong>{line.name}</strong>
-        <small>{line.allergens.length ? line.allergens.map(tag => tag.replaceAll('_',' ')).join(', ') : 'No allergens listed'}</small></div>
-      <span>{rupees(line.line_total)}</span>
-    </div>)}
+    <CartLines work={work} />
     {(cart.problems || []).map(problem => <p className="cart-problem" key={problem}>{problem}</p>)}
     <div className="cart-total"><span>Total</span><strong>{rupees(cart.total)}</strong></div>
-    <Button block type="primary" onClick={() => send('Show my order preview.')} disabled={Boolean(cart.problems?.length)}>Review order</Button>
+    <Button block type="primary" onClick={review} disabled={Boolean(cart.problems?.length || work.working || work.pending || Object.keys(work.edits).length)}>Review order</Button>
   </div>;
 }
 
@@ -215,7 +225,7 @@ function Timeline({ tracking, retry, compact, animation }) {
 }
 
 /** Use the same tracking events and animation preference in both the cart summary and full tracker. */
-export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retry, animation }) {
+export function OrderPanel({ work, tracking, tab, onTab, openAccount, review, retry, animation }) {
   const compactTracking = tab === 'cart' && !work.cart?.lines?.length;
   return <aside className="order-panel" aria-label="Order workspace">
     <div className="order-title"><span className="order-symbol"><PixelIcon name="basket" /></span>
@@ -229,7 +239,7 @@ export function OrderPanel({ work, tracking, tab, onTab, openAccount, send, retr
       ]}/>
     </div>
     {tab === 'cart' ? <>
-      <CartPane cart={work.cart} error={work.cartError} token={work.token} refresh={work.refreshCart} openAccount={openAccount} send={send} />
+      <CartPane work={work} openAccount={openAccount} review={review} />
       {compactTracking && <div className="tracking-section"><div className="tracking-title"><PixelIcon name="clock" /> <h3>Order tracking</h3></div>
         <Timeline tracking={tracking} retry={retry} animation={animation} compact /></div>}
     </> : <div className="tracking-section standalone"><Timeline tracking={tracking} retry={retry} animation={animation} /></div>}
@@ -280,6 +290,7 @@ export function WorkspaceSettings({ value, change, reducedMotion }) {
     ]}/>
     <div className="toggle-line"><label htmlFor="steps-toggle">Visible tool activity</label><Switch id="steps-toggle" checked={value.showSteps} onChange={v=>set('showSteps',v)} /></div>
     <Button block icon={<ReloadOutlined />} onClick={()=>change({ ...defaults })}>Reset workspace</Button>
+    <p className="settings-links"><a href="/photo-credits.html" target="_blank" rel="noreferrer">Photo credits</a> · <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
   </div>;
 }
 

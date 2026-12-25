@@ -101,6 +101,8 @@ if [ "${1:-}" = amazon ]; then
   echo "At Amazon, allow this return address, with the last slash: https://$(sed -n 's/^SITE_ADDRESS=//p' .env)/"
 fi
 
+# Build one part at a time. Building all of them at once can overload a 2 GB server and lose the build.
+for part in seed api web; do docker compose build "$part"; done
 # Each part waits for the one before it, so this returns once the site has started.
-docker compose up --build --detach
+docker compose up --detach
 echo "Twiggy is running at https://$(sed -n 's/^SITE_ADDRESS=//p' .env)"
