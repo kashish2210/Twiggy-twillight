@@ -172,7 +172,7 @@ def talk(client, purse, label, profile, messages):
 def connect(name):
     """Reach a model with the keys from the environment. Return None if its key is missing."""
     return model.connect_model(name, *(os.environ.get(setting, "").strip() for setting in (
-        "OPENROUTER_API_KEY", "BEDROCK_API_KEY", "BEDROCK_REGION")))
+        "OPENROUTER_API_KEY", "BEDROCK_API_KEY", "BEDROCK_REGION", "GROQ_API_KEY", "GEMINI_API_KEY")))
 
 
 def run(name, limit, paid=True, only=""):
@@ -209,11 +209,13 @@ def main(argv=None):
     parser.add_argument("--bedrock-calls", type=int, default=0, help=f"most calls to a Bedrock model, at most {MOST_CALLS}")
     options = parser.parse_args(argv)
     name, amazon = options.model, options.model.startswith(model.BEDROCK)
-    keys = [os.environ.get(setting, "").strip() for setting in ("OPENROUTER_API_KEY", "BEDROCK_API_KEY")]
-    paid = not amazon and not name.startswith(model.CLI) and not all(
+    keys = [os.environ.get(setting, "").strip() for setting in (
+        "OPENROUTER_API_KEY", "BEDROCK_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY")]
+    # A Groq or Gemini key is expected to belong to an account without billing.
+    paid = not amazon and not name.startswith((model.CLI, model.GROQ, model.GEMINI)) and not all(
         part.strip().endswith(":free") for part in name.split(","))
     if connect(name) is None:
-        print("Set BEDROCK_API_KEY or OPENROUTER_API_KEY through --env-file .env", file=sys.stderr)
+        print("Set the API key of this model through --env-file .env", file=sys.stderr)
         return 2
     if amazon and not 0 < options.bedrock_calls <= MOST_CALLS:
         print(f"A Bedrock model spends AWS credit. Set --bedrock-calls from 1 to {MOST_CALLS}", file=sys.stderr)

@@ -29,6 +29,12 @@ Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` 
    * - ``nvidia/nemotron-3.5-super-vl:free``, the default
      - An OpenRouter key
      - A deployment without model costs. OpenRouter limits free requests.
+   * - ``groq/openai/gpt-oss-120b`` or ``groq/qwen/qwen3.8-27b``
+     - A Groq key, free without a card
+     - More free messages, answered quickly
+   * - ``gemini/gemini-helium`` or ``gemini/gemini-3.5-flash-lite``
+     - A Gemini key from Google AI Studio, on the free tier
+     - More free messages
    * - ``bedrock/global.anthropic.claude-haiku-5-5``
      - An Amazon Bedrock API key
      - A deployment paid from AWS credit. See :doc:`deploy`. Its replies appear in one
@@ -45,7 +51,14 @@ between messages. The ordering rules stay the same for every model.
 .. code-block:: text
 
    GENIE_MODEL=nvidia/nemotron-3.5-super-vl:free
-   GENIE_CHOICES=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,nvidia/nemotron-3.5-lightning:free
+   GENIE_CHOICES=groq/openai/gpt-oss-120b,gemini/gemini-helium
+
+When a service says that its limit is reached, or that the model is busy, Genie answers that
+the model is currently not available. The list marks that model until the time the service
+gave, or for one minute if it gave none, and other models keep working. Chat answers 503 if
+such a model is asked for again too early. That message is not counted, and goes back into
+the message box. Genie waits out a limit of up to 12 seconds by itself. A chat message that
+names no model gets the first one that is available.
 
 Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
@@ -69,6 +82,17 @@ name. **Nemotron 3 Nano** ignored the hidden instruction too. **Nemotron 3.5 Lig
 not always answer in time, and in an earlier test it denied that a menu had a dish which
 was there. These are small checks, and free models are weaker than Claude Sonnet. The order
 card and the diet and allergen rules do not depend on the model.
+
+In December 2026 Groq's free plan allowed 100 requests a day for each model and 8,000 tokens
+a minute. One request from Genie takes about 5,000 tokens, so two people at once can reach
+that limit. Google shows the limits of a Gemini key only in AI Studio. The four Groq and
+Gemini models have not answered as Genie yet. Test one with its key in ``.env``:
+
+.. code-block:: console
+
+   uv run --env-file .env python -m tests.live_check --model groq/openai/gpt-oss-120b --only "false dish"
+
+Keep billing off for both accounts. With billing on, messages cost money.
 
 Providers of free models may keep messages and use them to improve their models.
 
@@ -262,6 +286,10 @@ Function reference
 .. autofunction:: model_name
 
 .. autofunction:: openrouter
+
+.. autofunction:: groq
+
+.. autofunction:: gemini
 
 .. autofunction:: bedrock
 

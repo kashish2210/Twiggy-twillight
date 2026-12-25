@@ -639,3 +639,23 @@ DOC-028 · Free models, a short demo and Login with Amazon
   account has signed in yet. Anyone can start another demo.
 - **Assistance.** Claude Code chose the models, and wrote the code, tests and documentation.
   Owner review remains open.
+
+DOC-029 · Groq and Gemini, and a clear message at a limit
+---------------------------------------------------------
+
+- **Scope.** ``groq`` and ``gemini`` connect two more services that have free models. They
+  share the code of ``openrouter``. ``ModelError`` now says when a service reports a limit
+  and how long it lasts. The chat then says that the model is currently not available, and
+  the **AI model** list marks it. ``deploy/start.sh`` asks for each free key, and has a
+  separate ``bedrock`` command. Changed :doc:`genie`, :doc:`deploy`, :doc:`environment`,
+  :doc:`docker` and :doc:`web`.
+- **Verification.** Tests cover each service's request, Gemini's signatures and every form of a
+  limit. The Python and web tests passed. With an invented key both services answered at the
+  expected address and refused it. In a browser with stand-ins, at desktop and phone size, a
+  model at its limit said so, was marked in the list and used up no demo message, and another
+  model answered. The start script was rehearsed with invented keys.
+- **Limitations.** No Groq or Gemini model has answered as Genie yet, because the owner's
+  keys were not there. Groq's free plan allows few tokens a minute, so a long chat or two
+  people at once can reach its limit.
+- **Assistance.** Claude Code chose the four models, and wrote the code, tests and
+  documentation. Owner review remains open.

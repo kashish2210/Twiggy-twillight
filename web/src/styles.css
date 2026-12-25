@@ -80,6 +80,8 @@ button {font:inherit}
 .composer-foot {flex-wrap:wrap}
 .approval-note {display:inline-flex;gap:6px;align-items:center}
 .model-picker {font-size:12px;min-width:150px}
+.model-list {width:min(300px,calc(100vw - 60px))!important}
+.model-list .ant-select-item-option-content {white-space:normal}
 .conversation {padding-bottom:10px}
 .thread-title {display:flex;align-items:center;gap:12px;margin-bottom:20px;border-bottom:1px solid var(--border);padding-bottom:14px}
 .thread-title>span {height:37px;width:37px;display:grid;place-items:center;border-radius:3px;background:var(--soft);color:var(--ink)}

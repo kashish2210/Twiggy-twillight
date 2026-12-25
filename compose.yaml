@@ -46,6 +46,8 @@ services:
       # Docker has its own SQLite file. The database in .env is for running without Docker.
       TWIGGY_DATABASE: &database /data/twiggy.db
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       BEDROCK_API_KEY: ${BEDROCK_API_KEY:-}
       BEDROCK_REGION: ${BEDROCK_REGION:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}

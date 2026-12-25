@@ -15,6 +15,10 @@ LOG = logging.getLogger("twiggy.genie")
 MODEL_CALLS = 8
 TOOL_CALLS = 15
 TURN_SECONDS = 90
+# A model at a short limit, such as tokens a minute, gets this many seconds before Genie gives up on it.
+PATIENCE = 12
+UNAVAILABLE = ("This AI model is currently not available, because its limit is reached or it is busy. "
+               "Choose another AI model, or try again later")
 FULL_TURNS = 2
 KEPT_TURNS = 20
 NAME_LENGTH = 60
@@ -59,11 +63,15 @@ Answer in the user's language, in a few short sentences of plain text."""
 
 
 class ModelError(Exception):
-    """Report that the model gave no usable answer. ``retry`` says if trying again may help."""
+    """Report that the model gave no usable answer.
 
-    def __init__(self, message, retry=False):
+    ``retry`` says if trying again may help. ``limited`` says that a limit of its service is
+    reached, and ``wait`` is how many seconds that lasts, or None if unknown.
+    """
+
+    def __init__(self, message, retry=False, limited=False, wait=None):
         super().__init__(message)
-        self.retry = retry
+        self.retry, self.limited, self.wait = retry, limited, wait
 
 
 def new_chat():
@@ -366,8 +374,9 @@ class _Turn:
                 self.draft.drop()
                 if not error.retry:
                     self.usage.update(before)
-                if attempt or not error.retry:
+                if attempt or not error.retry or (error.wait or 0) > PATIENCE:
                     raise
+                await asyncio.sleep(error.wait or 0)
                 continue
             self.usage.update({field: None if value is None or usage.get(field) is None else value + usage[field]
                                for field, value in before.items()})
@@ -430,14 +439,15 @@ class _Turn:
                 reply += "\n\nNote from Twiggy: this message did not place an order."
         return self.answer(reply)
 
-    async def failed(self):
+    async def failed(self, limited=False):
         """Explain a failure and show the real cart, since an edit may have been saved."""
         try:
             _, cart = await self.call("view_cart")
             now = (f"Your cart has:\n{_lines(cart)}\nTotal {_money(cart['total'])}." if cart["lines"] else "Your cart is empty.")
         except Exception:
             now = "Please check your cart before you continue."
-        return self.answer(f"Sorry, I could not finish that. Nothing was ordered. {now}", "error")
+        why = f"{UNAVAILABLE}." if limited else "Sorry, I could not finish that."
+        return self.answer(f"{why} Nothing was ordered. {now}", "error")
 
 
 async def take_turn(call, tools, model, state, text, tell=None):
@@ -517,11 +527,13 @@ async def take_turn(call, tools, model, state, text, tell=None):
             del spoken[1:]
             state["pending"] = None
             turn.draft.drop()
-            answer = await turn.failed()
+            answer = await turn.failed(getattr(error, "limited", False))
     for said in spoken:
         # Hidden thoughts fit only this turn and the model that had them. The next turn may use another one.
         said.pop("thoughts", None)
         said.pop("reasoning_details", None)
+        for requested in said.get("tool_calls") or []:
+            requested.pop("extra_content", None)
     spoken.append({"role": "assistant", "content": answer["reply"]})
     state["turns"] = [*state["turns"], spoken][-KEPT_TURNS:]
     state["last"] = {"text": text, "answer": answer}

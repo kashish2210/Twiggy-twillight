@@ -143,6 +143,8 @@
 .thread-title>span { color: var(--accent); font-size: 23px; border-radius: 2px }
 .composer-foot { position: relative }
 .composer-foot .motion-toggle { position: absolute; right: 0; top: -6px; width: 28px; height: 28px; font-size: 12px }
+/* On a phone the demo counter needs the first line. */
+@media (max-width: 620px) { .composer-foot .motion-toggle { top: auto; bottom: -5px } }
 /* Echo the bowl behind chat only while Genie works, when a reply arrives, or during a gesture. */
 .chat-panel > .letter-rings {
   --sprite-size: 132px;

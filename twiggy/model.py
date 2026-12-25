@@ -1,4 +1,4 @@
-"""Reach an AI model for Genie, through Amazon Bedrock, OpenRouter or a local Claude Code."""
+"""Reach an AI model for Genie, through OpenRouter, Groq, Gemini, Amazon Bedrock or a local Claude Code."""
 import asyncio
 import json
 import os
@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import uuid
 from pathlib import Path
 from urllib.parse import quote
@@ -22,6 +23,19 @@ MAX_TOKENS = 4000
 HINTS = {401: ". Check OPENROUTER_API_KEY", 402: ". The OpenRouter account or key has no credit left",
          404: ". Check GENIE_MODEL, and that the privacy settings of the OpenRouter account allow it",
          429: ". The model is busy or the daily limit of the account is reached"}
+# These answers mean that a limit is reached or that no credit is left. 413 is Groq's word for too many tokens at once.
+LIMITS = (402, 413, 429)
+GROQ = "groq/"
+GROQ_ADDRESS = "https://api.groq.com/openai/v1/chat/completions"
+# Groq's free plan allows 8,000 tokens a minute, and counts this whole number for every request.
+GROQ_TOKENS = 1500
+GROQ_HINTS = {401: ". Check GROQ_API_KEY", 404: ". Check the groq/ model name",
+              413: ". The chat is too long for the account's tokens a minute", 429: ". The account's Groq limit is reached"}
+GEMINI = "gemini/"
+GEMINI_ADDRESS = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+GEMINI_HINTS = {400: ". Check GEMINI_API_KEY and the gemini/ model name", 401: ". Check GEMINI_API_KEY",
+                403: ". Check GEMINI_API_KEY", 404: ". Check the gemini/ model name",
+                429: ". The Google project's Gemini limit is reached"}
 BEDROCK = "bedrock/"
 BEDROCK_REGION = "ap-south-1"
 BEDROCK_HINTS = {400: ". Check GENIE_MODEL and BEDROCK_REGION", 403: ". Check BEDROCK_API_KEY and what it may use",
@@ -34,7 +48,10 @@ NAMES = {"anthropic.claude-haiku-5-5": "Claude Haiku 5.5", "claude-haiku-5.5": "
          "amazon.nova-2-lite": "Amazon Nova 2 Lite", "nova-2-lite": "Amazon Nova 2 Lite",
          "amazon.nova-lite": "Amazon Nova Lite", "amazon.nova-pro": "Amazon Nova Pro",
          "nemotron-3.5-super-vl": "Nemotron 3.5 Super", "nemotron-3.5-lightning": "Nemotron 3.5 Lightning",
-         "nemotron-3-nano-omni-30b-a3b-reasoning": "Nemotron 3 Nano"}
+         "nemotron-3-nano-omni-30b-a3b-reasoning": "Nemotron 3 Nano",
+         "gpt-oss-120b": "GPT-OSS 120B", "gpt-oss-20b": "GPT-OSS 20B", "qwen3.8-27b": "Qwen 3.8",
+         "gemini-helium": "Gemini Helium", "gemini-3.8-flash": "Gemini 3.8 Flash",
+         "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite"}
 CLI = "claude-cli/"
 CLI_SECONDS = 30
 CLI_GUIDE = """
@@ -101,7 +118,7 @@ def _watch(command, *, input, cwd, env, timeout, heard):
     return subprocess.CompletedProcess(command[0], process.returncode, last, "")
 
 
-def connect_model(name="", key="", bedrock_key="", region=""):
+def connect_model(name="", key="", bedrock_key="", region="", groq_key="", gemini_key=""):
     """Choose how to reach Genie's model from its name.
 
     Parameters
@@ -109,14 +126,19 @@ def connect_model(name="", key="", bedrock_key="", region=""):
     name : str, optional
         ``claude-cli/`` and a Claude model, such as ``claude-cli/sonnet``, uses the
         Claude Code program on this computer. ``bedrock/`` and a Bedrock model ID uses
-        Amazon Bedrock. Any other name is an OpenRouter model ID, or several separated
-        by commas. The default is ``DEFAULT_MODEL``.
+        Amazon Bedrock. ``groq/`` and ``gemini/`` do the same for those services. Any
+        other name is an OpenRouter model ID, or several separated by commas. The
+        default is ``DEFAULT_MODEL``.
     key : str, optional
-        OpenRouter API key. The other two do not need it.
+        OpenRouter API key. The others do not need it.
     bedrock_key : str, optional
         Amazon Bedrock API key.
     region : str, optional
         AWS Region for Bedrock. The default is ``BEDROCK_REGION``.
+    groq_key : str, optional
+        Groq API key.
+    gemini_key : str, optional
+        Gemini API key.
 
     Returns
     -------
@@ -133,11 +155,17 @@ def connect_model(name="", key="", bedrock_key="", region=""):
     True
     >>> connect_model("bedrock/amazon.nova-lite-v1:0", "example-key") is None
     True
+    >>> callable(connect_model("groq/openai/gpt-oss-120b", groq_key="example-key"))
+    True
     """
     if name.startswith(CLI):
         return claude_cli(name.removeprefix(CLI))
     if name.startswith(BEDROCK):
         return bedrock(bedrock_key, name.removeprefix(BEDROCK), region or BEDROCK_REGION) if bedrock_key else None
+    if name.startswith(GROQ):
+        return groq(groq_key, name.removeprefix(GROQ)) if groq_key else None
+    if name.startswith(GEMINI):
+        return gemini(gemini_key, name.removeprefix(GEMINI)) if gemini_key else None
     return openrouter(key, name or DEFAULT_MODEL) if key else None
 
 
@@ -189,12 +217,15 @@ def model_name(name):
     ('Claude Haiku 5.5', 'Claude Sonnet on this computer')
     >>> model_name("nvidia/nemotron-3.5-super-vl:free"), model_name("some/new-model:free")
     ('Nemotron 3.5 Super (free)', 'new-model:free')
+    >>> model_name("groq/openai/gpt-oss-120b"), model_name("gemini/gemini-helium")
+    ('GPT-OSS 120B on Groq', 'Gemini Helium')
     """
     if name.startswith(CLI):
         return f"Claude {name.removeprefix(CLI).title()} on this computer"
     short = name.split(",")[0].strip().rpartition("/")[2]
     plain = re.sub(r"^(global|apac|us|eu|in|jp|au|ca)\.|(-v[0-9]+(:[0-9]+)?|:free)$", "", short)
-    return NAMES[plain] + " (free)" * short.endswith(":free") if plain in NAMES else short
+    known = NAMES[plain] + " (free)" * short.endswith(":free") if plain in NAMES else short
+    return known + " on Groq" * name.startswith(GROQ)
 
 
 def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
@@ -308,8 +339,8 @@ def claude_cli(name="sonnet", *, run=subprocess.run, watch=_watch):
 
 
 async def _collect(response, heard):
-    """Join a streamed OpenRouter answer into the form of an ordinary one, passing on its text."""
-    text, calls, thoughts, finish, usage = "", {}, [], None, None
+    """Join a streamed answer into the form of an ordinary one, passing on its text."""
+    text, calls, thoughts, finish, usage, place = "", {}, [], None, None, {}
     async for line in response.aiter_lines():
         # Lines that start with a colon only keep the connection open.
         if not line.startswith("data:") or line[5:].strip() == "[DONE]":
@@ -317,15 +348,22 @@ async def _collect(response, heard):
         part = json.loads(line[5:])
         if part.get("error"):
             return part
-        usage = part.get("usage") or usage
+        usage = part.get("usage") or (part.get("x_groq") or {}).get("usage") or usage
         for choice in part.get("choices") or []:
             delta, finish = choice.get("delta") or {}, choice.get("finish_reason") or finish
             if delta.get("content"):
                 text += delta["content"]
                 heard(delta["content"])
             for item in delta.get("tool_calls") or []:
-                call = calls.setdefault(item.get("index", 0), {"id": "", "function": {"name": "", "arguments": ""}})
+                index = item.get("index") or 0
+                at = place.setdefault(index, (index, 0))
+                if item.get("id") and calls.get(at, {}).get("id") not in (None, "", item["id"]):
+                    # Gemini may give several requests the same number. A new ID starts a new request.
+                    at = place[index] = (index, at[1] + 1)
+                call = calls.setdefault(at, {"id": "", "function": {"name": "", "arguments": ""}})
                 call["id"] = item.get("id") or call["id"]
+                if item.get("extra_content"):
+                    call["extra_content"] = item["extra_content"]
                 for field, value in (item.get("function") or {}).items():
                     call["function"][field] = call["function"].get(field, "") + (value or "")
             for thought in delta.get("reasoning_details") or []:
@@ -341,6 +379,86 @@ async def _collect(response, heard):
         raise ValueError("The stream ended early")
     message = {"content": text or None, "tool_calls": [calls[index] for index in sorted(calls)], "reasoning_details": thoughts}
     return {"choices": [{"finish_reason": finish, "message": message}], "usage": usage}
+
+
+def _wait(headers, fault):
+    """Read how many seconds a service asks to wait. Return None if it does not say."""
+    try:
+        if headers.get("retry-after"):
+            return max(float(headers["retry-after"]), 0)
+        for detail in fault.get("details") or []:
+            if detail.get("retryDelay"):
+                return max(float(detail["retryDelay"].removesuffix("s")), 0)
+        # OpenRouter names the moment, in milliseconds.
+        passed_on = (fault.get("metadata") or {}).get("headers") or {}
+        reset = headers.get("x-ratelimit-reset") or passed_on.get("X-RateLimit-Reset")
+        return max(float(reset) / 1000 - time.time(), 0) if reset else None
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _chat_service(service, address, key, hints, settings, *, simple=False, transport=None):
+    """Create a model on a service that uses the common chat format. ``settings`` goes into each request."""
+    async def ask(messages, tools, heard=None):
+        """Send one request and check the answer."""
+        import httpx2  # Imported here so that the documentation builds without it.
+
+        body = {**settings, "messages": messages}
+        if tools:
+            body["tools"] = [{"type": "function", "function": {
+                **tool, "parameters": _simple_schema(tool["parameters"])} if simple else tool} for tool in tools]
+        if heard:
+            body["stream"] = True
+            if "usage" not in settings:
+                body["stream_options"] = {"include_usage": True}
+        try:
+            # The client's own timeout restarts with every byte, and a busy model can send blanks for minutes.
+            async with asyncio.timeout(CALL_SECONDS), httpx2.AsyncClient(timeout=CALL_SECONDS, transport=transport) as http:
+                async with http.stream("POST", address, json=body, headers={"Authorization": f"Bearer {key}"}) as response:
+                    if response.headers.get("content-type", "").startswith("text/event-stream"):
+                        data = await _collect(response, heard or (lambda piece: None))
+                    else:
+                        await response.aread()
+                        data = response.json()
+        except (httpx2.HTTPError, TimeoutError) as error:
+            raise ModelError(f"{service} did not answer ({type(error).__name__})", retry=True) from None
+        except ValueError:
+            raise ModelError(f"{service} sent an unreadable answer ({response.status_code})", retry=True,
+                             limited=response.status_code in LIMITS) from None
+        if response.status_code != 200 or not isinstance(data, dict) or data.get("error"):
+            # Its message is not repeated, because it may quote the request.
+            told = data[0] if isinstance(data, list) and data else data
+            fault = told.get("error") if isinstance(told, dict) else None
+            fault = fault if isinstance(fault, dict) else {}
+            # An error can also arrive inside a stream that began well.
+            status = fault["code"] if response.status_code == 200 and fault.get("code") in LIMITS else response.status_code
+            raise ModelError(f"{service} refused the request ({status})" + hints.get(status, ""),
+                             # Groq answers 400 when its model wrote a broken tool request. Another try may work.
+                             retry=status in (200, 408, 429) or status >= 500 or fault.get("code") == "tool_use_failed",
+                             limited=status in LIMITS,
+                             # A chat that is too long says nothing about the next one.
+                             wait=0 if status == 413 else _wait(response.headers, fault))
+        try:
+            choice = data["choices"][0]
+            if choice.get("finish_reason") == "length":
+                raise ModelError(f"The answer was cut off at {MAX_TOKENS} tokens", retry=True)
+            message = choice["message"]
+            requests = [{"id": str(item.get("id") or f"call_{uuid.uuid4().hex}"), "type": "function", "function": {
+                "name": str(item["function"]["name"]), "arguments": item["function"]["arguments"]},
+                **({"extra_content": item["extra_content"]} if item.get("extra_content") else {})}
+                for item in message.get("tool_calls") or []]
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise ModelError(f"{service} sent an incomplete answer", retry=True) from None
+        kept = {"content": message.get("content")}
+        if requests:
+            kept["tool_calls"] = requests
+        if message.get("reasoning_details"):
+            # Some models need their own reasoning back while they use tools.
+            kept["reasoning_details"] = message["reasoning_details"]
+        usage = data.get("usage") or {}
+        return kept, {field: usage.get(field) for field in ("prompt_tokens", "completion_tokens", "cost")}
+    ask.streams = True
+    return ask
 
 
 def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
@@ -376,53 +494,79 @@ def openrouter(key, name=DEFAULT_MODEL, *, transport=None):
     >>> callable(openrouter("example-key"))
     True
     """
-    async def ask(messages, tools, heard=None):
-        """Send one request and check the answer."""
-        import httpx2  # Imported here so that the documentation builds without it.
+    names = [part.strip() for part in name.split(",") if part.strip()]
+    return _chat_service("OpenRouter", ADDRESS, key, HINTS, {
+        **({"model": names[0]} if len(names) == 1 else {"models": names}),
+        "max_tokens": MAX_TOKENS, "usage": {"include": True}}, transport=transport)
 
-        names = [part.strip() for part in name.split(",") if part.strip()]
-        body = {**({"model": names[0]} if len(names) == 1 else {"models": names}), "messages": messages,
-                "max_tokens": MAX_TOKENS, "usage": {"include": True}}
-        if tools:
-            body["tools"] = [{"type": "function", "function": tool} for tool in tools]
-        try:
-            # The client's own timeout restarts with every byte, and a busy model can send blanks for minutes.
-            async with asyncio.timeout(CALL_SECONDS), httpx2.AsyncClient(timeout=CALL_SECONDS, transport=transport) as http:
-                async with http.stream("POST", ADDRESS, json={**body, "stream": True} if heard else body,
-                                       headers={"Authorization": f"Bearer {key}"}) as response:
-                    if response.headers.get("content-type", "").startswith("text/event-stream"):
-                        data = await _collect(response, heard or (lambda piece: None))
-                    else:
-                        await response.aread()
-                        data = response.json()
-        except (httpx2.HTTPError, TimeoutError) as error:
-            raise ModelError(f"OpenRouter did not answer ({type(error).__name__})", retry=True) from None
-        except ValueError:
-            raise ModelError(f"OpenRouter sent an unreadable answer ({response.status_code})", retry=True) from None
-        if response.status_code != 200 or not isinstance(data, dict) or data.get("error"):
-            # Its message is not repeated, because it may quote the request.
-            raise ModelError(f"OpenRouter refused the request ({response.status_code})" + HINTS.get(response.status_code, ""),
-                             retry=response.status_code in (200, 408, 429) or response.status_code >= 500)
-        try:
-            choice = data["choices"][0]
-            if choice.get("finish_reason") == "length":
-                raise ModelError(f"The answer was cut off at {MAX_TOKENS} tokens", retry=True)
-            message = choice["message"]
-            requests = [{"id": str(item["id"]), "type": "function", "function": {
-                "name": str(item["function"]["name"]), "arguments": item["function"]["arguments"]}}
-                for item in message.get("tool_calls") or []]
-        except (KeyError, IndexError, TypeError, AttributeError):
-            raise ModelError("OpenRouter sent an incomplete answer", retry=True) from None
-        kept = {"content": message.get("content")}
-        if requests:
-            kept["tool_calls"] = requests
-        if message.get("reasoning_details"):
-            # Some models need their own reasoning back while they use tools.
-            kept["reasoning_details"] = message["reasoning_details"]
-        usage = data.get("usage") or {}
-        return kept, {field: usage.get(field) for field in ("prompt_tokens", "completion_tokens", "cost")}
-    ask.streams = True
-    return ask
+
+def groq(key, name, *, transport=None):
+    """Use a model on Groq as Genie's model.
+
+    Parameters
+    ----------
+    key : str
+        Groq API key. It is sent only to Groq and never appears in an error.
+    name : str
+        Groq model ID with tool support, such as ``openai/gpt-oss-120b``.
+    transport : httpx2.AsyncBaseTransport or None, optional
+        Replaces the network in tests.
+
+    Returns
+    -------
+    callable
+        Works like the one from :func:`openrouter`. The cost is None, because Groq
+        reports only tokens.
+
+    Notes
+    -----
+    The free plan counts the longest possible answer against its tokens for each minute,
+    so answers are kept shorter and the model thinks less than elsewhere.
+
+    Examples
+    --------
+    >>> from twiggy.model import groq
+    >>> callable(groq("example-key", "openai/gpt-oss-120b"))
+    True
+    """
+    settings = {"model": name, "max_tokens": GROQ_TOKENS}
+    if "gpt-oss" in name or "qwen3" in name:
+        settings["reasoning_effort"] = "low" if "gpt-oss" in name else "none"
+    return _chat_service("Groq", GROQ_ADDRESS, key, GROQ_HINTS, settings, transport=transport)
+
+
+def gemini(key, name, *, transport=None):
+    """Use a Google Gemini model as Genie's model.
+
+    Parameters
+    ----------
+    key : str
+        Gemini API key from Google AI Studio. It is sent only to Google and never
+        appears in an error.
+    name : str
+        Gemini model ID, such as ``gemini-helium``.
+    transport : httpx2.AsyncBaseTransport or None, optional
+        Replaces the network in tests.
+
+    Returns
+    -------
+    callable
+        Works like the one from :func:`openrouter`. The cost is None, because Google
+        reports only tokens.
+
+    Notes
+    -----
+    Gemini signs its tool requests. Each signature is kept as ``extra_content``, because
+    the model must get it back in the same turn.
+
+    Examples
+    --------
+    >>> from twiggy.model import gemini
+    >>> callable(gemini("example-key", "gemini-helium"))
+    True
+    """
+    return _chat_service("Gemini", GEMINI_ADDRESS, key, GEMINI_HINTS, {
+        "model": name, "max_tokens": MAX_TOKENS, "reasoning_effort": "low"}, simple=True, transport=transport)
 
 
 def _simple_schema(schema):
@@ -539,7 +683,8 @@ def bedrock(key, name, region=BEDROCK_REGION, *, transport=None):
             if response.status_code == 400 and f'"{BEDROCK_BLOCKED}"' in response.text:
                 hint = ". AWS does not let this account run models yet. Ask AWS Support to lift the restriction"
             raise ModelError(f"Bedrock refused the request ({response.status_code})" + hint,
-                             retry=response.status_code in (408, 424, 429) or response.status_code >= 500)
+                             retry=response.status_code in (408, 424, 429) or response.status_code >= 500,
+                             limited=response.status_code == 429)
         try:
             data = response.json()
             if data["stopReason"] not in ("end_turn", "tool_use", "stop_sequence"):

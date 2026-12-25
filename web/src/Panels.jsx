@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Dropdown, Input, Segmented, Select, Skeleton, Sli
 import { Bubble, Conversations, Prompts, Sender, ThoughtChain } from '@ant-design/x';
 import { CheckOutlined, EllipsisOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { diets, prompts, stages } from './content.js';
-import { defaults, pixelAccents, rupees } from './preferences.js';
+import { defaults, modelOptions, pixelAccents, rupees } from './preferences.js';
 import { PixelIcon } from './PixelArt.jsx';
 import { LetterRings, MotionButton, PixelGenie } from './PixelGenie.jsx';
 import { OrderScene } from './OrderScene.jsx';
@@ -153,7 +153,7 @@ export const ChatPanel = forwardRef(function ChatPanel({
       <div className="composer-foot">
         {work.models.length > 1 && <Select className="model-picker" size="small" variant="borderless" aria-label="AI model"
           value={model} onChange={onModel} disabled={work.working || Boolean(work.pending)} popupMatchSelectWidth={false}
-          options={work.models.map(({ id, name }) => ({ value: id, label: name }))} />}
+          classNames={{ popup: { root: 'model-list' } }} onOpenChange={open => { if (open) void work.refreshModels(); }} options={modelOptions(work.models)} />}
         {demoLeft != null && <Button size="small" type="link" className="demo-left" onClick={onSignUp}>
           {demoLeft ? `Demo: ${demoLeft} ${demoLeft === 1 ? 'message' : 'messages'} left` : 'Demo ended. Create a free account'}</Button>}
         <span className="approval-note"><PixelIcon name="shield" /> Orders require your approval</span>

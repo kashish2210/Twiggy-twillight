@@ -49,6 +49,9 @@ for your own computer. See :doc:`genie`.
 
 **OpenRouter.** Set ``OPENROUTER_API_KEY``, and an OpenRouter model as ``GENIE_MODEL``.
 
+**Groq or Gemini.** Set ``GROQ_API_KEY`` or ``GEMINI_API_KEY``, and a ``groq/`` or
+``gemini/`` model as ``GENIE_MODEL`` or in ``GENIE_CHOICES``.
+
 **Amazon Bedrock.** Set ``BEDROCK_API_KEY``, and a ``bedrock/`` model as ``GENIE_MODEL``.
 See :doc:`deploy`.
 

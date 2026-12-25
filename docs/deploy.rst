@@ -3,7 +3,7 @@ Put it on AWS
 
 The manual and the app are two separate deployments. The manual is a set of finished
 pages on AWS Amplify. The app runs on one small Amazon Lightsail server. Genie uses free
-models through OpenRouter, or paid ones through Amazon Bedrock.
+models through OpenRouter, Groq and Gemini, or paid ones through Amazon Bedrock.
 
 .. list-table::
    :header-rows: 1
@@ -19,8 +19,8 @@ models through OpenRouter, or paid ones through Amazon Bedrock.
      - Lightsail, Linux, 2 GB
      - $12 a month
    * - Genie's model
-     - OpenRouter, by default Nemotron 3.5 Super
-     - Free, for about 25 messages a day
+     - OpenRouter, Groq and Gemini, by default Nemotron 3.5 Super
+     - Free, up to the daily limit of each service
    * - Or a paid model
      - Bedrock, by default Claude Haiku 5.5
      - By use. See `Limit the cost`_.
@@ -30,14 +30,22 @@ models through OpenRouter, or paid ones through Amazon Bedrock.
    The server files were rehearsed on one computer with a local certificate. They have not
    yet run on AWS, and no Bedrock model has answered as Genie yet.
 
-Create an OpenRouter key
-------------------------
+Create the free keys
+--------------------
 
-At `openrouter.ai <https://openrouter.ai/settings/keys>`_ create a key for this server
-alone, with an expiry date and a low credit limit. The start command recognizes it by its
-first letters and offers the three free models from :doc:`genie`. A free account may make
-50 model requests a day, and one message needs about two. After buying $10 of credit it may
-make 1,000 a day. Then raise the daily limits in ``deploy/.env``.
+One key is enough. More keys give visitors more models and more free messages. Create each
+one for this server alone.
+
+- **OpenRouter**, at `openrouter.ai <https://openrouter.ai/settings/keys>`_. Give it an
+  expiry date and a low credit limit. A free account may make 50 model requests a day, and
+  one message needs about two. After buying $10 of credit it may make 1,000.
+- **Groq**, at `console.groq.com <https://console.groq.com/keys>`_. Stay on the free plan.
+- **Gemini**, at `aistudio.google.com <https://aistudio.google.com/apikey>`_. Use a Google
+  project without billing.
+
+The start command asks for each one and offers the models from :doc:`genie` whose key it
+has. At a limit the page says that the model is currently not available, and nothing is
+charged.
 
 Or create a Bedrock key
 -----------------------
@@ -47,7 +55,8 @@ Or create a Bedrock key
 2. Open **API keys**, then **Long-term API keys**, and generate one that expires in 90 days
    or less. Copy it once and treat it like a password.
 
-With this key the start command offers these three, the first one as the default. If AWS
+Start Twiggy with ``sudo sh deploy/start.sh bedrock`` and paste this key. It then offers
+these three instead of the free ones, the first one as the default. If AWS
 refuses one, remove it from ``GENIE_MODEL`` or ``GENIE_CHOICES`` in ``deploy/.env``.
 
 .. list-table::
@@ -106,7 +115,7 @@ Deploy the app
       scp -i KEY_FILE.pem -r dataset ubuntu@SERVER_IP:/home/ubuntu/twiggy/
 
 4. Open the browser terminal of the instance and start Twiggy. The first run asks for the
-   API key and hides what you paste.
+   API keys and hides what you paste. Press Enter to skip a service.
 
    .. code-block:: console
 
@@ -139,14 +148,14 @@ Limit the cost
 --------------
 
 Strangers can chat on a public site, so the server counts messages. ``deploy/.env`` allows
-25 a day from everyone together and 10 from one user with an OpenRouter key, or 150 and 40
+100 a day from everyone together and 20 from one user with free keys, or 150 and 40
 with a Bedrock key. After that, chat answers 429 and everything else still works. These two
 limits never refuse a yes or no to a shown order. A demo ends after three messages.
 
 .. code-block:: text
 
-   TWIGGY_DAILY_CHATS=25
-   TWIGGY_DAILY_CHATS_EACH=10
+   TWIGGY_DAILY_CHATS=100
+   TWIGGY_DAILY_CHATS_EACH=20
    TWIGGY_DEMO_CHATS=3
 
 A user is not a person, because anyone can sign up again. Only the first number protects
@@ -159,8 +168,9 @@ Update, stop and remove
 
    cd ~/twiggy && git pull && sudo sh deploy/start.sh
 
-- **Replace the API key.** ``sudo sh deploy/start.sh key``. The models and daily limits
-  then follow the new key. The address and the data stay.
+- **Add or replace a free key.** ``sudo sh deploy/start.sh key``. A skipped key stays as it
+  was. For Bedrock use ``bedrock`` instead of ``key``. The models and daily limits follow.
+  The address and the data stay.
 - **Change a setting.** Edit ``deploy/.env`` with ``sudo nano`` and run the start command.
 - **See what is wrong.** ``sudo docker compose -f deploy/compose.yaml logs api``. "Bedrock
   refused the request (403)" means the key is wrong, expired or may not use the model. "AWS

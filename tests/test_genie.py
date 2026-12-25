@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -22,7 +23,8 @@ from twiggy import genie, seed
 from twiggy.api import create_app
 from twiggy.database import open_database
 from twiggy.genie import ModelError, read_answer
-from twiggy.model import ADDRESS, bedrock, claude_cli, connect_model, openrouter
+from twiggy.model import (ADDRESS, GEMINI_ADDRESS, GROQ_ADDRESS, bedrock, claude_cli, connect_model, gemini, groq,
+                          openrouter)
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = Path(os.environ.get("TWIGGY_DATASET", ROOT / "dataset"))
@@ -461,6 +463,54 @@ class Conversation(Chat):
             self.assertIn("view_cart", str(second.seen))
             self.assertNotIn("secret", str(second.seen))
 
+    def test_a_model_at_its_limit(self):
+        """The user reads that the model is not available. It is not asked again until the limit ends."""
+        now, calls = [NOW], []
+
+        async def limited(messages, tools):
+            """Report a limit that lasts an hour."""
+            calls.append(1)
+            raise ModelError("limit", retry=True, limited=True, wait=3600)
+        other = Script()
+        other.steps[:] = ["Hello from two."]
+        with TestClient(create_app(self.path, clock=lambda: now[0], ask_model={"groq/a": limited, "gemini/b": other})) as client:
+            def say(turn, **extra):
+                """Send one message."""
+                return client.post("/api/chat", headers=self.auth, json={"turn": turn, "text": "hi", **extra})
+
+            def offered():
+                """Read which models can answer now."""
+                return [one["available"] for one in client.get("/api/models", headers=self.auth).json()]
+            self.assertEqual(offered(), [True, True])
+            answer = say(0, model="groq/a").json()
+            self.assertEqual((answer["kind"], len(calls)), ("error", 1), "a long limit is not tried twice")
+            self.assertIn("currently not available", answer["reply"])
+            self.assertEqual(offered(), [False, True])
+            refused = say(1, model="groq/a")
+            self.assertEqual((refused.status_code, len(calls)), (503, 1))
+            self.assertIn("currently not available", refused.json()["detail"])
+            self.assertEqual(say(1).json()["reply"], "Hello from two.", "without a choice, a model that works answers")
+            now[0] += 3601
+            self.assertEqual(offered(), [True, True])
+            self.assertEqual(say(2, model="groq/a").json()["kind"], "error")
+            self.assertEqual(len(calls), 2)
+
+    def test_a_short_limit_is_waited_out(self):
+        """A limit of a moment costs a moment, and the user never sees it."""
+        script = Script()
+        script.steps[:] = ["Here I am."]
+        failures = [ModelError("limit", retry=True, limited=True, wait=0.01)]
+
+        async def busy(messages, tools):
+            """Fail once, then answer."""
+            if failures:
+                raise failures.pop()
+            return await script(messages, tools)
+        with TestClient(create_app(self.path, clock=lambda: NOW, ask_model={"groq/a": busy})) as client:
+            answer = client.post("/api/chat", headers=self.auth, json={"turn": 0, "text": "hi"}).json()
+            self.assertEqual(answer["reply"], "Here I am.")
+            self.assertTrue(client.get("/api/models", headers=self.auth).json()[0]["available"])
+
     def test_choices_come_from_the_settings(self):
         """A choice without its key is left out, and the first one that works is the default."""
         haiku, luna = "bedrock/global.anthropic.claude-haiku-5-5", "bedrock/global.openai.gpt-6-luna"
@@ -594,6 +644,86 @@ class OpenRouter(unittest.TestCase):
             self.ask(lambda _: httpx2.Response(402, json={}))
         self.assertEqual(self.ask(lambda _: httpx2.Response(200, json=good)),
                          ({"content": "hi"}, {"prompt_tokens": None, "completion_tokens": None, "cost": None}))
+
+
+class GroqAndGemini(unittest.TestCase):
+    """Check what differs from OpenRouter, without a network."""
+
+    TOOL = {"name": "view_cart", "description": "d", "parameters": {"type": "object", "properties": {
+        "note": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None}}}}
+
+    def ask(self, connect, name, handler, heard=None, messages=None):
+        """Call a model with a fake server."""
+        ask = connect("secret-key", name, transport=httpx2.MockTransport(handler))
+        return asyncio.run(ask(messages or [{"role": "user", "content": "hi"}], [self.TOOL], heard))
+
+    def test_requests(self):
+        """Each service gets its own address, key, limits and no field that it refuses."""
+        sent = []
+
+        def handler(request):
+            """Record the request and answer."""
+            sent.append(request)
+            return httpx2.Response(200, json={"choices": [{"message": {"content": "hello"}}],
+                                              "usage": {"prompt_tokens": 5, "completion_tokens": 2}})
+        for connect, name, address, most in ((groq, "openai/gpt-oss-120b", GROQ_ADDRESS, 1500),
+                                             (gemini, "gemini-helium", GEMINI_ADDRESS, 4000)):
+            message, usage = self.ask(connect, name, handler, print)
+            body = json.loads(sent[-1].content)
+            self.assertEqual((str(sent[-1].url), sent[-1].headers["Authorization"]), (address, "Bearer secret-key"))
+            self.assertEqual((body["model"], body["max_tokens"], body["reasoning_effort"]), (name, most, "low"))
+            self.assertEqual((body["stream"], body["stream_options"], "usage" in body), (True, {"include_usage": True}, False))
+            self.assertEqual((message, usage["cost"]), ({"content": "hello"}, None))
+            field = body["tools"][0]["function"]["parameters"]["properties"]["note"]
+            self.assertEqual("anyOf" in field, connect is groq)
+
+    def test_gemini_signatures_in_a_stream(self):
+        """Two requests with the same number stay apart, and each keeps its own signature."""
+        def part(finish=None, **delta):
+            """Build one piece of the stream."""
+            return "data: " + json.dumps({"choices": [{"delta": delta, "finish_reason": finish}]}) + "\n\n"
+
+        def request(name, call_id, **extra):
+            """Build one finished tool request."""
+            return part(tool_calls=[{"index": 0, "id": call_id, "function": {"name": name, "arguments": "{}"}, **extra}])
+        signed = {"google": {"thought_signature": "S"}}
+        content = request("view_cart", "a", extra_content=signed) + request("get_menu", "b") + part("stop") + "data: [DONE]\n\n"
+        message, _ = self.ask(gemini, "gemini-helium", lambda _: httpx2.Response(
+            200, headers={"content-type": "text/event-stream"}, content=content), print)
+        self.assertEqual([(call["id"], call["function"], call.get("extra_content")) for call in message["tool_calls"]], [
+            ("a", {"name": "view_cart", "arguments": "{}"}, signed), ("b", {"name": "get_menu", "arguments": "{}"}, None)])
+
+    def test_limits(self):
+        """Every form of a reached limit is recognized, with its time if the service gives one."""
+        google = [{"error": {"code": 429, "message": "secret-key", "details": [{"@type": "x"}, {"retryDelay": "37s"}]}}]
+        for connect, answer, retry, limited, wait in (
+                (groq, httpx2.Response(429, headers={"retry-after": "7"}, json={"error": {}}), True, True, 7),
+                (groq, httpx2.Response(413, json={"error": {"code": "rate_limit_exceeded"}}), False, True, 0),
+                (groq, httpx2.Response(400, json={"error": {"code": "tool_use_failed"}}), True, False, None),
+                (groq, httpx2.Response(401, json={"error": {"message": "secret-key"}}), False, False, None),
+                (gemini, httpx2.Response(429, json=google), True, True, 37),
+                (gemini, httpx2.Response(429, text="busy"), True, True, None),
+                (gemini, httpx2.Response(503, json=[]), True, False, None)):
+            with self.subTest(answer=answer), self.assertRaises(ModelError) as caught:
+                self.ask(connect, "some/model", lambda _: answer)
+            error = caught.exception
+            self.assertNotIn("secret", str(error))
+            self.assertEqual((error.retry, error.limited, error.wait), (retry, limited, wait))
+        later = str(int((time.time() + 5000) * 1000))
+        body = {"error": {"code": 429, "metadata": {"headers": {"X-RateLimit-Reset": later}}}}
+        for status in (200, 429):
+            with self.assertRaises(ModelError) as caught:
+                self.ask(openrouter, "a/b:free", lambda _: httpx2.Response(status, json=body))
+            self.assertTrue(caught.exception.limited)
+            self.assertAlmostEqual(caught.exception.wait, 5000, delta=5)
+
+    def test_choice(self):
+        """Each name needs the key of its own service."""
+        for name, place in (("groq/openai/gpt-oss-120b", 3), ("gemini/gemini-helium", 4)):
+            keys = ["k"] * 5
+            self.assertTrue(callable(connect_model(name, *keys)))
+            keys[place] = ""
+            self.assertIsNone(connect_model(name, *keys))
 
 
 class Bedrock(unittest.TestCase):

@@ -38,6 +38,12 @@ export function currentModel(models, saved) {
   return (models.find(model => model.id === saved) || models[0])?.id;
 }
 
+/** Turn the offered models into menu entries. One whose limit is reached says so and cannot be chosen. */
+export function modelOptions(models) {
+  return models.map(({ id, name, available }) => available === false
+    ? { value: id, label: `${name} · currently not available`, disabled: true } : { value: id, label: name });
+}
+
 /** Store panel ratios in percentages so the layout can reopen on a different display. */
 export function percentSizes(sizes) {
   const total = sizes.reduce((a, b) => a + b, 0);

@@ -67,6 +67,12 @@ Settings
    * - ``OPENROUTER_API_KEY``
      - Asked
      - Genie's AI model through OpenRouter. Give the key a low credit limit.
+   * - ``GROQ_API_KEY``
+     - Asked
+     - Genie's ``groq/`` models. The free plan is enough.
+   * - ``GEMINI_API_KEY``
+     - Asked
+     - Genie's ``gemini/`` models. The free tier is enough.
    * - ``BEDROCK_API_KEY``
      - Asked
      - Genie's AI model through Amazon Bedrock. Use a key that expires.
@@ -79,10 +85,10 @@ Settings
        Leave it empty otherwise.
    * - ``GENIE_MODEL``
      - A free model. If empty, ``anthropic/claude-sonnet-5.6``, which is paid
-     - ``claude-cli/sonnet`` for local use, a ``bedrock/`` model, or up to three
-       OpenRouter model IDs. See :doc:`genie`.
+     - ``claude-cli/sonnet`` for local use, a ``groq/``, ``gemini/`` or ``bedrock/``
+       model, or up to three OpenRouter model IDs. See :doc:`genie`.
    * - ``GENIE_CHOICES``
-     - Two more free models, shown once ``OPENROUTER_API_KEY`` is set
+     - Six more free models, each shown once its key is set
      - More models that people may choose in the chat, separated by commas.
    * - ``TWIGGY_STAGE_SECONDS``
      - ``30``

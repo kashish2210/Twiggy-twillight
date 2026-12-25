@@ -94,6 +94,12 @@ export function useWorkspace() {
     if (person && active.current === session) setProfile(person);
   }
 
+  /** Read again which AI models can answer now. A failure keeps the list as it was. */
+  async function refreshModels(session = active.current) {
+    const offered = await json('/api/models', { token: session }).catch(() => null);
+    if (offered && active.current === session) setModels(offered);
+  }
+
   async function saveProfile(input) {
     const session = active.current;
     const person = await json('/api/profile', { token: session, method: 'PUT', body: input });
@@ -126,7 +132,7 @@ export function useWorkspace() {
     }
   }
 
-  /** Send one message to the chosen model. A retry repeats the same message to the same model. */
+  /** Send one message to the chosen model. A retry repeats the same message to the same model. Return false if refused. */
   async function send(text, retry = false, model) {
     const session = active.current;
     const message = retry ? pending : { turn: chat.turn, text: text.trim(), ...(model ? { model } : {}) };
@@ -162,6 +168,7 @@ export function useWorkspace() {
           setLive(noSteps);
           void refreshCart(session);
           if (profile.demo_messages_left != null) void refreshProfile(session);
+          if (answer.kind === 'error') void refreshModels(session);
           return;
         } else if (data.type === 'failed') {
           throw new ApiError(data.status, data.detail);
@@ -190,9 +197,11 @@ export function useWorkspace() {
         // Repeat the original turn number and text. The server owns deduplication.
         setProblem(error.message);
         if (error.status === 403) void refreshProfile(session);
+        if (error.status === 503) void refreshModels(session);
         if ([403, 422, 429, 503].includes(error.status)) {
           setPending(null);
           setLive(noSteps);
+          return false;
         }
       }
     } finally {
@@ -203,7 +212,7 @@ export function useWorkspace() {
     }
   }
 
-  return { token, profile, models, cart, cartError, chat, pending, live, loading, working,
+  return { token, profile, models, refreshModels, cart, cartError, chat, pending, live, loading, working,
     problem, setSession, logout, clearChat, send, saveProfile, refreshCart, expire };
 }
 

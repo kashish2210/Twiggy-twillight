@@ -57,7 +57,8 @@ Choose the AI model
 
 If the server offers more than one model, **AI model** under the message box chooses the
 one for your next message. This browser remembers it. If the server stops offering it, the
-page returns to the server's default. See :doc:`genie`.
+page returns to the server's default. A model at its limit is marked **currently not
+available** until it works again. See :doc:`genie`.
 
 Play with the pixel bowl
 ------------------------

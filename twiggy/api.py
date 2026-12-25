@@ -5,6 +5,7 @@ Run ``uvicorn twiggy.api:create_app --factory``. The database path comes from
 lists extra browser origins for ``/mcp``, separated by commas.
 ``TWIGGY_STAGE_SECONDS`` sets how long a new order stays in each stage.
 ``GENIE_MODEL`` chooses Genie's model. An OpenRouter model needs ``OPENROUTER_API_KEY``.
+A ``groq/`` model needs ``GROQ_API_KEY`` and a ``gemini/`` model needs ``GEMINI_API_KEY``.
 A ``bedrock/`` model needs ``BEDROCK_API_KEY`` and uses ``BEDROCK_REGION``.
 ``GENIE_CHOICES`` lists more models that people may choose in the chat, separated by commas.
 ``TWIGGY_DAILY_CHATS`` and ``TWIGGY_DAILY_CHATS_EACH`` limit chat messages in a day, for
@@ -43,6 +44,8 @@ LOG = logging.getLogger("twiggy.api")
 QUIET_SECONDS = 15
 # How soon a viewer sees a cancellation. Stages arrive on time, because their times are known.
 LOOK_SECONDS = 1
+# How long a model counts as not available when its service does not say how long the limit lasts.
+REST_SECONDS = 60
 
 
 class EvalProfile(BaseModel):
@@ -134,10 +137,11 @@ class ChatMessage(BaseModel):
 
 
 class ModelChoice(BaseModel):
-    """Name one AI model that the chat may use."""
+    """Name one AI model that the chat may use, and say if it can answer now."""
 
     id: str
     name: str
+    available: bool
 
 
 class PastOrders(BaseModel):
@@ -412,10 +416,12 @@ def create_app(database=None, clock=time.time, ask_model=None):
         models = model.connect_models([os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL, *others],
                                       os.environ.get("OPENROUTER_API_KEY", "").strip(),
                                       os.environ.get("BEDROCK_API_KEY", "").strip(),
-                                      os.environ.get("BEDROCK_REGION", "").strip())
+                                      os.environ.get("BEDROCK_REGION", "").strip(),
+                                      os.environ.get("GROQ_API_KEY", "").strip(),
+                                      os.environ.get("GEMINI_API_KEY", "").strip())
     else:
         models = ask_model if isinstance(ask_model, dict) else {"default": ask_model}
-    live, working = {}, set()
+    live, working, resting = {}, set(), {}
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
@@ -593,12 +599,32 @@ def create_app(database=None, clock=time.time, ask_model=None):
         except accounts.AccountError as error:
             return False, str(error)
 
+    def available(name):
+        """Say if a model can answer now, as far as this server knows."""
+        return clock() >= resting.get(name, 0)
+
+    def watched(name):
+        """Wrap a model so that the server remembers when its service reports a limit."""
+        async def ask(*request):
+            """Pass one request on."""
+            try:
+                answer = await models[name](*request)
+            except genie.ModelError as error:
+                if error.limited:
+                    resting[name] = clock() + min(REST_SECONDS if error.wait is None else error.wait, 86400)
+                raise
+            resting.pop(name, None)
+            return answer
+        ask.streams = getattr(models[name], "streams", False)
+        return ask
+
     async def answer_chat(body, caller, tell=None):
         """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
         if not models:
             raise HTTPException(503, "Genie has no AI model. Set GENIE_MODEL and the key it needs, and restart")
-        chosen = next(iter(models)) if body.model is None else body.model
+        # Without a choice, the first model that can answer now is used.
+        chosen = next(filter(available, models), next(iter(models))) if body.model is None else body.model
         if chosen not in models:
             raise HTTPException(422, "That AI model is not offered here. Choose another one")
         lock = talking.setdefault(user_id, asyncio.Lock())
@@ -612,6 +638,9 @@ def create_app(database=None, clock=time.time, ask_model=None):
             if demo is not None and demo >= demo_limit:
                 raise HTTPException(403, f"Your demo of {demo_limit} messages has ended. Create a free account to go on. "
                                          "You keep your cart and this chat")
+            if not available(chosen) and not state["pending"]:
+                # Refused before it counts. An answer to a shown order goes on, because a yes needs no model.
+                raise HTTPException(503, genie.UNAVAILABLE)
             if any(limits) and not await run_in_threadpool(count_chat, user_id, bool(state["pending"])):
                 raise HTTPException(429, "Genie has answered enough messages for today. Please come back tomorrow. "
                                          "Your cart and orders are safe")
@@ -632,7 +661,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
                         return True, result.structured_content
                     tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
                              for tool in (await client.list_tools()).tools] + [MEMORY_TOOL]
-                    answer = await genie.take_turn(call, tools, models[chosen], state, body.text, tell)
+                    answer = await genie.take_turn(call, tools, watched(chosen), state, body.text, tell)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
             if demo is not None and answer["kind"] != "error":
@@ -641,8 +670,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
 
     @app.get("/api/models")
     def list_models(caller: Caller) -> list[ModelChoice]:
-        """List the AI models that Genie can use here, the default first."""
-        return [ModelChoice(id=name, name=model.model_name(name)) for name in models]
+        """List the AI models that Genie can use here, the default first, and which can answer now."""
+        return [ModelChoice(id=name, name=model.model_name(name), available=available(name)) for name in models]
 
     @app.post("/api/chat")
     async def chat(body: ChatMessage, caller: Caller) -> ChatAnswer:

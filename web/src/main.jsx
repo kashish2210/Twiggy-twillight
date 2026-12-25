@@ -93,7 +93,8 @@ export default function App() {
       return;
     }
     setDraft(current => current.trim() === utterance ? '' : current);
-    void work.send(utterance, false, model);
+    // A refused message goes back into the box, ready for another model or another day.
+    void work.send(utterance, false, model).then(sent => { if (sent === false) setDraft(current => current || utterance); });
   }
 
   function openProfile() {
