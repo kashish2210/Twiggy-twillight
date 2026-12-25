@@ -26,7 +26,9 @@ For a manual check, tab through the links to **Copy**, press Enter and check the
 
 ## Prepare the Amplify build
 
-Create a separate app named `twiggy-landing` from `kashish2210/Twiggy-twillight` on `main`. Set **Root directory** to `landing-page`. The config at the repository root builds the documentation. Confirm that the detected config is `landing-page/amplify.jsonc` before deploying. Leave database and authentication disabled.
+Create a separate app named `twiggy-landing` from `kashish2210/Twiggy-twillight`. Choose the **landing-page** branch and leave the root directory at its default. This branch contains the static site at the top level. Leave database and authentication disabled.
+
+The `main` branch builds the manual at its root. Changes in `main/landing-page` must be published to this branch before Amplify will pick them up.
 
 [amplify.jsonc](amplify.jsonc) uses `npm ci` and `npm run build` with output in `dist`. No account or secret is needed to build. When the landing domain is known, set the build variable `SITE_ORIGIN` to its HTTPS origin to generate absolute `og:url` and `og:image` tags. With no origin, the image path is `/og.png`.
 
@@ -36,4 +38,4 @@ The 1200 × 630 share image is committed. To refresh it after changing the art o
 
 The apple, the Chilli Paneer photo and the visual reference came from Twiggy at revision `da82a72`. The example uses fictional dish `D2279`. See [photo credits](credits.html), the license comment in [logo.svg](public/logo.svg), and the [Geist Mono](public/geist-license.txt) and [Pixelify Sans](public/pixelify-license.txt) font licenses.
 
-See the [documentation and AI-use log](../docs/history.rst).
+See the [documentation and AI-use log](docs/history.rst).
