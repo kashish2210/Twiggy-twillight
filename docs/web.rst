@@ -33,6 +33,12 @@ HTTPS origin. Configure the public web origin using the backend's existing
 that HTTPS proxy before publishing the link. The Vite development server is
 for local work.
 
+**Docs** in the header opens the published manual in a new tab. Its address is
+``docsAddress`` in ``web/src/content.js``.
+
+Genie's replies show bold words, lists and tables. A model writes that text, so links,
+pictures and HTML in it are never active.
+
 Customize the workspace
 -----------------------
 
@@ -42,7 +48,8 @@ its layout. **Stacked** places the order panel below chat. **Chat focus** and
 the narrow-screen layout move the supporting panels into drawers. Use
 **Customize workspace** to change layout, animation, density, accent or
 visible tool activity, or resize a panel with the labeled sliders. Changes
-persist in this browser. **Reset workspace** restores the defaults.
+persist in this browser, except that the animation always starts switched on.
+**Reset workspace** restores the defaults.
 
 Sign up after the demo
 ----------------------
@@ -75,8 +82,8 @@ visibility. Older light and dark settings are ignored.
 3. Send the message when ready. The little bowl beside the composer moves
    while Genie works. The rings briefly appear behind the conversation when
    a reply arrives. Press the little bowl to replay the effect.
-4. Choose **Pause pixel animation** and reload. The rings should stay
-   still. Resume with **Play pixel animation**. If your device requests
+4. Choose **Pause pixel animation**. The rings stay still until you choose
+   **Play pixel animation** or open the page again. If your device requests
    reduced motion, the artwork stays still and the switch in settings
    explains why.
 

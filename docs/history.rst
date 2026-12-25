@@ -659,3 +659,17 @@ DOC-029 · Groq and Gemini, and a clear message at a limit
   people at once can reach its limit.
 - **Assistance.** Claude Code chose the four models, and wrote the code, tests and
   documentation. Owner review remains open.
+
+DOC-030 · A Docs button and formatted replies
+---------------------------------------------
+
+- **Scope.** The header of the web app has a **Docs** button that opens the published manual in
+  a new tab. ``Reply`` in ``web/src/markdown.js`` shows Genie's bold words, lists and tables
+  instead of their marks. It uses the ``marked`` parser and builds the page elements itself, so
+  links, pictures and HTML from a model stay plain words. The pixel animation now starts
+  switched on each time the page opens. Changed :doc:`web`.
+- **Verification.** The web tests and build passed, including a reply with links and scripts
+  and one cut at every letter. The button and a formatted reply were checked at desktop and
+  phone size. The manual's address answered.
+- **Limitations.** The address is fixed in the code, so a copy of the project must change it.
+- **Assistance.** Claude Code wrote the code and documentation. Owner review remains open.

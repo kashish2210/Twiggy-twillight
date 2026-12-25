@@ -4,6 +4,7 @@ import { Bubble, Conversations, Prompts, Sender, ThoughtChain } from '@ant-desig
 import { CheckOutlined, EllipsisOutlined, LoadingOutlined, ReloadOutlined } from '@ant-design/icons';
 import { diets, prompts, stages } from './content.js';
 import { defaults, modelOptions, pixelAccents, rupees } from './preferences.js';
+import { Reply } from './markdown.js';
 import { PixelIcon } from './PixelArt.jsx';
 import { LetterRings, MotionButton, PixelGenie } from './PixelGenie.jsx';
 import { OrderScene } from './OrderScene.jsx';
@@ -127,7 +128,8 @@ export const ChatPanel = forwardRef(function ChatPanel({
         <div className="thread-title"><span><PixelIcon name="pixel" /></span>
           <div><h1>Chat with Genie</h1><small>Tell Genie what you’d like to eat</small></div></div>
         <Bubble.List className="bubbles" items={items} autoScroll={false} role={{
-          ai: { placement:'start', variant:'outlined', shape:'corner' },
+          ai: { placement:'start', variant:'outlined', shape:'corner',
+            contentRender: (text, { key }) => <Reply text={text} live={key === 'live'} /> },
           user: { placement:'end', variant:'filled', shape:'corner' },
         }} />
         {showSteps && <Activity steps={trace} streaming={work.working} />}

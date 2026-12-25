@@ -6,6 +6,7 @@ import { AccountModal } from './Accounts.jsx';
 import { takeAnswer } from './amazon.js';
 import { json } from './api.js';
 import { AccountMenu, Brand, ChatPanel, OrderPanel, Sidebar, WorkspaceSettings } from './Panels.jsx';
+import { docsAddress } from './content.js';
 import { currentModel, defaults, percentSizes, pixelAccents, readPreferences } from './preferences.js';
 import { PixelIcon } from './PixelArt.jsx';
 import { useTracking, useWorkspace } from './useWorkspace.js';
@@ -163,6 +164,8 @@ export default function App() {
         </div>
         <div className="header-actions">
           <Button type="text" className="city-button" icon={<PixelIcon name="pin" />} onClick={openProfile}>{work.profile?.city || 'Set location'}</Button>
+          <Button type="text" className="docs-button" href={docsAddress} target="_blank" rel="noreferrer" aria-label="Docs, opens in a new tab"
+            icon={<PixelIcon name="book" />}><span>Docs</span></Button>
           <Tooltip title="Customize workspace"><Button type="text" aria-label="Customize workspace" icon={<PixelIcon name="settings" />} onClick={() => setDrawer('settings')} /></Tooltip>
           <Button type="text" aria-label="Open cart" icon={<Badge size="small" count={work.cart?.item_count || 0}><PixelIcon name="basket" /></Badge>} onClick={()=>revealOrder()} />
           <div className="header-rule" />

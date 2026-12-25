@@ -32,7 +32,7 @@ button {font:inherit}
 .header-actions {gap:10px}
 .header-rule {background:var(--border);width:1px;height:23px;margin:0 4px}
 .header-actions .ant-btn-text {color:var(--ink)}
-.city-button {font-size:12px;font-weight:570}
+.city-button,.docs-button {font-size:12px;font-weight:570}
 .header-actions .pixel-icon,.header-brand .pixel-icon {font-size:16px;vertical-align:middle}
 .header-actions .city-button .pixel-icon {font-size:14px;color:var(--accent)}
 .sign-in {border-color:var(--border);height:34px}
@@ -88,6 +88,23 @@ button {font:inherit}
 .thread-title h1 {margin:0;font-size:20px;letter-spacing:-.5px}
 .thread-title small {color:var(--muted)}
 .bubbles .ant-bubble-content {white-space:pre-wrap;overflow-wrap:anywhere}
+.reply {white-space:normal}
+.reply>:first-child {margin-top:0}
+.reply>:last-child {margin-bottom:0}
+.reply :is(p,ul,ol,pre,blockquote,.reply-table) {margin:0 0 .8em}
+.reply :is(ul,ol) {padding-left:1.7em}
+.reply ul {list-style:square}
+.reply ol {list-style:decimal}
+.reply li {margin-bottom:.45em}
+.reply li::marker {color:var(--accent)}
+.reply li>:is(p,ul,ol) {margin:.25em 0}
+.reply strong,.reply-title {font-weight:700;color:var(--accent)}
+.reply code,.reply pre {background:var(--soft);border-radius:2px;padding:1px 4px;white-space:pre-wrap;font-family:inherit}
+.reply blockquote {border-left:2px solid var(--accent);padding-left:10px}
+.reply hr {border:0;border-top:1px solid var(--border);margin:.8em 0}
+.reply-table {overflow-x:auto}
+.reply table {border-collapse:collapse}
+.reply :is(th,td) {border:1px solid var(--border);padding:4px 9px;text-align:left;overflow-wrap:normal;word-break:normal}
 .bubbles .ant-bubble {margin-bottom:12px}
 .bubbles .ant-bubble-list {overflow:visible}
 .activity {border:1px solid var(--border);border-radius:3px;background:var(--surface);padding:10px 13px;margin:12px 0;font-size:13px}
@@ -173,7 +190,7 @@ button {font:inherit}
   .site-header {height:57px;padding:0 10px}
   .header-actions {gap:3px}
   .header-brand {gap:5px}
-  .city-button,.header-rule {display:none}
+  .city-button,.header-rule,.docs-button>span:last-child {display:none}
   .brand-icon {width:28px;height:28px}
   .composer {padding-bottom:max(10px,env(safe-area-inset-bottom))}
   .composer textarea {font-size:16px}

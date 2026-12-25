@@ -35,10 +35,10 @@ test('workspace preferences restore deliberate collapses and discard malformed l
   assert.deepEqual(percentSizes([0,750,250]), [0,75,25]);
 });
 
-test('paused animation, pixel accent and panel layout persist together', () => {
+test('pixel accent and panel layout persist, and a paused animation starts again with the page', () => {
   const prefs = { pixelAccent:'aqua', pixelMotion:false, layout:'focus', sizes:[18,82,0] };
   const restored = readPreferences({getItem: key => key === 'twiggy.ui.v1' && JSON.stringify(prefs)});
-  assert.deepEqual(restored, { ...defaults, ...prefs });
+  assert.deepEqual(restored, { ...defaults, ...prefs, pixelMotion:true });
 });
 
 test('new and returning users get the pixel palette regardless of old theme switches', () => {

@@ -5,7 +5,7 @@ export const defaults = {
 
 export const pixelAccents = { apricot: '#ffad65', lime: '#c3ee80', lilac: '#c8adff', aqua: '#7ce4db' };
 
-/** Restore layout, pixel and AI model preferences only. Legacy themes and unknown keys are dropped on the next save. */
+/** Restore layout, accent and AI model preferences only. A paused animation starts again with the page. Legacy themes and unknown keys are dropped on the next save. */
 export function readPreferences(storage) {
   try {
     const saved = JSON.parse(storage.getItem('twiggy.ui.v1') || '{}');
@@ -23,9 +23,7 @@ export function readPreferences(storage) {
         result[key] = saved[key];
       }
     }
-    for (const key of ['showSteps', 'pixelMotion']) {
-      if (typeof saved[key] === 'boolean') result[key] = saved[key];
-    }
+    if (typeof saved.showSteps === 'boolean') result.showSteps = saved.showSteps;
     if (typeof saved.model === 'string') result.model = saved.model;
     return result;
   } catch {

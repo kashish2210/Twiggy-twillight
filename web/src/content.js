@@ -1,3 +1,5 @@
+/** The published manual. The Docs button in the header opens it. */
+export const docsAddress = 'https://twiggy-docs.amplify.app/';
 export const cities = ['Bengaluru', 'Chennai', 'Delhi', 'Hyderabad', 'Mumbai', 'Pune'];
 export const diets = { veg: 'Vegetarian', jain: 'Jain', eggetarian: 'Eggetarian', nonveg: 'Any diet' };
 export const allergens = ['peanut', 'tree_nut', 'dairy', 'egg', 'gluten', 'shellfish', 'soy'];

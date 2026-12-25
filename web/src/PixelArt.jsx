@@ -9,6 +9,7 @@ const icons = {
   pin: <path fillRule="evenodd" d="M5 0h6v2h2v2h1v5h-2v2h-1v2H9v2H7v-2H5v-2H4V9H2V4h1V2h2zm0 3v1H4v4h1v2h2v2h2v-2h2V8h1V4h-1V3h-1V2H6v1zm2 2h2v2H7z" />,
   basket: <path fillRule="evenodd" d="M6 0h4v1h1v1h1v3h3v10H1V5h3V2h1V1h1zm0 2v3h4V2zM3 7v6h10V7h-1v2h-2V7H6v2H4V7z" />,
   settings: <path fillRule="evenodd" d="M6 0h4v2h2V1h2v1h1v2h-1v2h2v4h-2v2h1v2h-1v1h-2v-1h-2v2H6v-2H4v1H2v-1H1v-2h1v-2H0V6h2V4H1V2h1V1h2v1h2zm0 4v1H5v1H4v4h1v1h1v1h4v-1h1v-1h1V6h-1V5h-1V4zm1 2h2v1h1v2H9v1H7V9H6V7h1z" />,
+  book: <path fillRule="evenodd" d="M1 2h5v1h1v1h2V3h1V2h5v11h-5v1H9v1H7v-1H6v-1H1zm2 2v7h3v1h1V6H6V5H5V4zm8 0v1h-1v1H9v6h1v-1h3V4z" />,
   chat: <path fillRule="evenodd" d="M2 1h12v1h2v9h-2v1H7v1H5v2H2v-3H0V2h2zm0 2v7h2v2h1v-2h9V3zm2 2h8v1H4zm0 2h5v1H4z" />,
   heart: <path fillRule="evenodd" d="M2 2h5v2h2V2h5v2h2v5h-2v2h-2v2h-2v2H6v-2H4v-2H2V9H0V4h2zm0 2v4h2v2h2v2h1v1h2v-1h1v-2h2V8h2V4h-4v2H6V4z" />,
   bolt: <path d="M7 0h6v2h-1v2h-2v2h4v2h-2v2h-2v2H8v2H6v2H4v-3h1v-3H2V8h1V6h1V4h1V2h2z" />,
