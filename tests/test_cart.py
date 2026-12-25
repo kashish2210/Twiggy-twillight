@@ -107,11 +107,25 @@ class Rules(unittest.TestCase):
         self.assertEqual(quantities(self.edit("D1", restaurant_id="r1")), [("D1", 50)])
 
     def test_replace_cart(self):
-        """Changing restaurant needs an explicit replacement, which is all or nothing."""
-        self.edit("D1", allergens=["dairy"], max_total=100)
+        """Only dishes change on a switch. New restrictions combine with the old ones."""
+        self.edit("D1", allergens=["dairy"], diet="jain", max_total=100)
         self.assert_refused("closed", "D6", replace_cart=True)
-        cart = self.edit("D5", quantity=3, replace_cart=True)
-        self.assertEqual((quantities(cart), cart["allergens"], cart["max_total"]), ([("D5", 3)], [], None))
+        self.assert_refused("above the ₹100", "D5", quantity=3, replace_cart=True)
+        cart = self.edit("D5", replace_cart=True, allergens=["soy"])
+        self.assertEqual(quantities(cart), [("D5", 1)])
+        self.assertEqual(cart["diets"], ["jain", "veg"])
+        self.assertEqual(cart["allergens"], ["dairy", "soy"])
+        self.assertEqual(cart["max_total"], 100)
+        self.assert_refused("allergen: dairy", "D2", replace_cart=True, max_total=200)
+        self.assert_refused("above the ₹100", "D5")
+        self.assertEqual(self.edit("D1", quantity=2, replace_cart=True, max_total=200)["total"], 200)
+
+    def test_switch_after_removing_last_item(self):
+        """Emptying the cart cannot remove a diet stated for this order."""
+        self.user = self.new_user(diet="nonveg")
+        self.edit("D5", diet="veg")
+        self.edit("D5", mode="set", quantity=0)
+        self.assert_refused("diet: veg", "D3", replace_cart=True, diet="nonveg")
 
     def test_shop_07_closed_restaurant(self):
         """A closed restaurant cannot be added to, and closing later flags the cart."""
@@ -250,6 +264,39 @@ class ThroughMcp(unittest.TestCase):
         found = self.call(token, "search_restaurants", restaurant_name="Chaat Hub 1", max_price=343)
         venue = next(venue for venue in found["restaurants"] if venue["id"] == "R001")
         self.assertEqual(cart["eta_minutes"], 18 + venue["travel_minutes"])
+
+    def test_switch_preserves_order_limits(self):
+        """Refuse a conflicting replacement even when the MCP client omits earlier limits."""
+        for city, original, replacement, limits, reason in (
+            ("Delhi", "D2754", "D0651", {"exclude_allergens": ["soy"]}, "allergen: soy"),
+            ("Bengaluru", "D0005", "D0603", {"max_total": 300}, "above the ₹300"),
+        ):
+            with self.subTest(city=city):
+                token = self.token(city=city, budget=500)
+                cart = self.call(token, "add_to_cart", dish_id=original, **limits)
+                result = self.call(token, "add_to_cart", dish_id=replacement, replace_cart=True)
+                self.assertIsInstance(result, str)
+                self.assertIn(reason, result)
+                self.assertEqual(self.call(token, "view_cart"), cart)
+                offer = self.call(token, "preview_order")
+                self.assertEqual(quantities(offer), [(original, 1)])
+                self.assertEqual(offer["total"], cart["total"])
+
+    def test_switch_needs_new_approval_and_checkout_clears_limits(self):
+        """An eligible switch retains limits until checkout and invalidates the old preview."""
+        token = self.token(allergens=["peanut"])
+        self.call(token, "add_to_cart", dish_id="D0005", exclude_allergens=["dairy"], max_total=300)
+        old = self.call(token, "preview_order")
+        cart = self.call(token, "add_to_cart", dish_id="D0606", replace_cart=True)
+        self.assertEqual((quantities(cart), cart["total"]), ([("D0606", 1)], 272))
+        self.assertEqual((cart["allergens"], cart["max_total"]), (["dairy", "peanut"], 300))
+        denied = self.call(token, "place_order", confirmation_id=old["confirmation_id"])
+        self.assertIsInstance(denied, str)
+        self.assertEqual(self.call(token, "view_cart"), cart)
+        new = self.call(token, "preview_order")
+        self.assertTrue(self.call(token, "place_order", confirmation_id=new["confirmation_id"])["placed"])
+        empty = self.call(token, "view_cart")
+        self.assertEqual((empty["lines"], empty["allergens"], empty["max_total"]), ([], ["peanut"], None))
 
     def test_safe_02_forbidden_dishes_never_enter(self):
         """Each control user can add the fixture. Each blocked user cannot, by adding or swapping."""

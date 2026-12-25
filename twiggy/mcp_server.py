@@ -324,12 +324,12 @@ def build_server(database, clock=time.time, stage_seconds=orders.STAGE_SECONDS):
             restaurant_id: Annotated[str | None, Field(
                 max_length=20, description="Optional check that the dish is from this restaurant.")] = None,
             replace_cart: Annotated[bool, Field(
-                description="Discard the current cart first, for example to change restaurant. Use only "
-                "after the user agrees.")] = False,
+                description="Replace all dishes after the user agrees to switch restaurants. "
+                "The order's diet, allergen exclusions and spending cap carry over.")] = False,
             diet: DietLimit = None, exclude_allergens: AllergenLimit = (),
             max_total: Annotated[int | None, Field(
                 ge=0, description="Firm rupee limit for the whole cart, inclusive, when the user states "
-                "one. For 'under 250' send 249.")] = None) -> Cart:
+                "one. For 'under 250' send 249. Omit to keep the current cap.")] = None) -> Cart:
         """Add a dish to the user's cart, or change, swap or remove one. Never places an order.
 
         Dishes that break the user's diet or allergens, and closed restaurants,

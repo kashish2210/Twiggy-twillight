@@ -40,7 +40,7 @@ function allergenWords(tags) {
   return tags.length ? 'Contains ' + tags.map(tag => tag.replaceAll('_', ' ')).join(', ') : 'No allergens listed';
 }
 
-/** Show one dish from a reply. Adding from a second restaurant asks first, because an order has one restaurant. */
+/** Ask before replacing dishes from another restaurant. The server keeps the order's limits. */
 function DishCard({ dish, work }) {
   const [asking, setAsking] = useState(false);
   const venue = work.cart?.lines.length ? work.cart.restaurant : null;
@@ -59,9 +59,9 @@ function DishCard({ dish, work }) {
       <span className={dish.allergens.length ? 'has-allergens' : undefined}>{allergenWords(dish.allergens)}</span>
     </div>
     {asking && other ? <div className="dish-swap" role="alert">
-      <span>Your cart has dishes from {venue.name}. Start a new cart?</span>
-      <Button size="small" onClick={() => setAsking(false)}>Keep it</Button>
-      <Button size="small" type="primary" onClick={() => { setAsking(false); void work.changeDish(dish, 1, true); }}>New cart</Button>
+      <span>Replace the dishes from {venue.name}? Your order limits stay.</span>
+      <Button size="small" onClick={() => setAsking(false)}>Keep cart</Button>
+      <Button size="small" type="primary" onClick={() => { setAsking(false); void work.changeDish(dish, 1, true); }}>Switch</Button>
     </div> : <div className="dish-buy"><b>{rupees(dish.price)}</b>
       <Stepper name={dish.name} quantity={quantityOf(work, dish.id)} change={change} /></div>}
     {problem && <p className="dish-problem" role="alert">{problem}</p>}

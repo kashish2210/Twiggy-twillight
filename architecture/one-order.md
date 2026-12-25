@@ -39,7 +39,7 @@ Asha taps **Add**, or types "the first one". A tap calls the cart tool directly.
 ```mermaid
 flowchart TD
     ask["Add this dish"] --> one{"Same restaurant as<br/>the rest of the cart?"}
-    one -->|no| r1["Refuse, and ask before<br/>starting a new cart"]
+    one -->|no| r1["Refuse, and ask before<br/>switching restaurants"]
     one -->|yes| open{"Open now?"}
     open -->|no| r2["Refuse: closed"]
     open -->|yes| safe{"Fits her diet<br/>and allergens?"}
@@ -54,7 +54,7 @@ flowchart TD
     class save yes
 ```
 
-A refused change leaves the cart exactly as it was.
+If Asha agrees to switch restaurants, the new dishes must still satisfy the diet, allergen exclusions and spending cap she set for this order. A refused change leaves the cart exactly as it was.
 
 Her saved ₹500 budget works differently from a limit she states. It is a habit, not a rule, so going over it brings a question and not a refusal.
 

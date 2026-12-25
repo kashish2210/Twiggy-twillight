@@ -25,8 +25,8 @@ Everything it offers
        allowed, or names the rule that blocks it.
      - Reads only
    * - ``add_to_cart``
-     - Adds, sets an exact quantity, removes or swaps a dish in one step. Starts a new cart
-       after consent. Keeps extra diet, allergen and total limits for the order.
+     - Adds, sets an exact quantity, removes or swaps a dish in one step. Switching
+       restaurants after consent keeps the order's diet, allergen and total limits.
      - Changes the cart, or refuses and changes nothing
    * - ``view_cart``
      - Lines, total and delivery time at today's prices. Problems that stop an order, and
@@ -136,7 +136,9 @@ Tools: add_to_cart and view_cart
 ``dish_id`` is required. The optional arguments are ``quantity``, ``mode``,
 ``replace_dish_id``, ``restaurant_id``, ``replace_cart``, ``diet``,
 ``exclude_allergens`` and ``max_total``. ``view_cart`` takes no arguments. Both
-return the whole cart. :doc:`cart` has examples and refusals.
+return the whole cart. With ``replace_cart``, omitted limits carry over. Send a
+new ``max_total`` only when the user changes the cap. :doc:`cart` has examples
+and refusals.
 
 Tool: preview_order
 -------------------

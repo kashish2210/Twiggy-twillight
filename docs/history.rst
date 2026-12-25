@@ -750,3 +750,20 @@ DOC-034 · Landing page on Amplify
   verify the public landing address. The example makes no real order.
 - **Assistance.** Codex wrote and tested the standalone page, drew the pixel
   scenes, imported the source and updated the deployment guide.
+
+DOC-035 · Keep order limits when switching restaurants
+------------------------------------------------------
+
+- **Scope.** Two of 15 public MCP scenarios showed that switching restaurants
+  dropped an order's soy exclusion or ₹300 cap. ``edit_cart`` now retains the
+  diet, exclusions and cap when replacing dishes. A refused switch preserves
+  the cart. Updated ``build_server``, Genie's instructions, ``DishCard``,
+  :doc:`cart`, :doc:`mcp`, :doc:`web` and the order walkthrough.
+- **Verification.** Reproduced both misses and a diet reset after emptying the
+  cart. The regression tests passed on SQLite and PostgreSQL. All 49 PostgreSQL
+  cart, approval and order tests and 22 web tests passed. The production web
+  build and the three switches in the cart example also passed.
+- **Limitations.** The scenarios use fictional orders and a scripted MCP client.
+  They do not measure how a language model interprets a user's request.
+- **Assistance.** Codex reproduced the failures, changed the code, added tests
+  and updated the guide.

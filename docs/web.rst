@@ -50,8 +50,9 @@ spice and allergens. The whole order can be made in the chat:
 3. Press **Review order**, check the order and press **Approve**.
 
 These buttons use the cart tools directly, so they work at once and use no AI message. The
-diet and allergen rules apply as always. A dish from a second restaurant asks before it
-starts a new cart. If the quantities change after a review, **Approve** gives way to
+diet and allergen rules apply as always. When adding from a second restaurant, choose
+**Keep cart** or **Switch**. Switching replaces the dishes and keeps your order limits.
+If the quantities change after a review, **Approve** gives way to
 **Review again**. The buttons under a reply send a suggested message to Genie, and typing
 always works too.
 

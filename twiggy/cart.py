@@ -184,8 +184,8 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
     restaurant_id : str or None, optional
         If given, the dish must belong to this restaurant.
     replace_cart : bool, optional
-        Discard the current cart and its limits first. Needed to change
-        restaurant. If the new dish is refused, the old cart stays.
+        Replace the dishes while retaining the order's diets, excluded
+        allergens and spending cap. A refused change leaves the cart intact.
     diet, allergens : optional
         Extra limits, as in :func:`twiggy.eligibility.combine_restrictions`.
         They stay with the cart for every later edit.
@@ -248,7 +248,8 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
         profile = get_profile(connection, user_id)
         limits, before = _load(connection, user_id)
         if replace_cart:
-            limits, before = {"diets": [], "allergens": [], "max_total": None}, {}
+            # A restaurant switch replaces the dishes within the same order.
+            before = {}
         limits = {"diets": sorted({*limits["diets"], *([diet] if diet is not None else [])}),
                   "allergens": sorted({*limits["allergens"], *normalize_allergens(allergens)}),
                   "max_total": limits["max_total"] if max_total is None else min(max_total, MAX_BUDGET)}
@@ -268,7 +269,7 @@ def edit_cart(connection, user_id, dish_id, *, quantity=None, mode="add", replac
             if others:
                 name, other_id = next(iter(others.items()))
                 raise CartError(f"The cart holds dishes from {name} ({other_id}). One order uses one "
-                                "restaurant. Ask the user before starting a new cart with replace_cart")
+                                "restaurant. Ask the user before switching with replace_cart")
             if not dish["is_open"]:
                 raise CartError(f"{dish['restaurant']} ({dish['restaurant_id']}) is closed")
         # Always check the edited dish. New limits must also suit the dishes already there.
