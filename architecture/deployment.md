@@ -65,7 +65,7 @@ Strangers can use the site, and AI services have daily limits. So the server cou
 | Messages for one user in a day | 20 |
 | Messages for everyone in a day | 100 |
 
-When an AI service reports that its limit is reached, that model is marked as currently not available, and people can choose another one. Buttons, carts, approvals and tracking keep working, because they need no AI.
+When one AI model reaches its limit or fails, Genie goes on with the next one in the middle of the same answer. The models are listed from best to worst. Only when none is left does it say so. Buttons, carts, approvals and tracking keep working, because they need no AI.
 
 ## On your own computer
 

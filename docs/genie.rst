@@ -26,15 +26,15 @@ Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` 
    * - ``claude-cli/sonnet``
      - Claude Code, installed and signed in on this computer
      - Your own local testing. It uses your Claude plan.
-   * - ``nvidia/nemotron-3.5-super-vl:free``, the default
-     - An OpenRouter key
-     - A deployment without model costs. OpenRouter limits free requests.
+   * - ``gemini/gemini-3.5-flash-lite``, the default, or ``gemini/gemini-helium``
+     - A Gemini key from Google AI Studio, on the free tier
+     - A deployment without model costs
    * - ``groq/openai/gpt-oss-120b`` or ``groq/qwen/qwen3.8-27b``
      - A Groq key, free without a card
-     - More free messages, answered quickly
-   * - ``gemini/gemini-helium`` or ``gemini/gemini-3.5-flash-lite``
-     - A Gemini key from Google AI Studio, on the free tier
-     - More free messages
+     - More free messages, answered quickly, but with a low limit for each minute
+   * - ``nvidia/nemotron-3.5-super-vl:free``
+     - An OpenRouter key
+     - More free messages. OpenRouter limits free requests.
    * - ``bedrock/global.anthropic.claude-haiku-5-5``
      - An Amazon Bedrock API key
      - A deployment paid from AWS credit. See :doc:`deploy`. Its replies appear in one
@@ -43,22 +43,33 @@ Run ``uv run python -m twiggy.setup``, then choose a model with ``GENIE_MODEL`` 
      - An OpenRouter key with credit
      - A paid deployment. Give the key a low credit limit.
 
-To let people choose, name more models in ``GENIE_CHOICES``, separated by commas. The chat
-page then shows an **AI model** list under the message box, with ``GENIE_MODEL`` first. A
-model whose key is missing is not shown. The choice is kept in the browser, and may change
-between messages. The ordering rules stay the same for every model.
+Name more models in ``GENIE_CHOICES``, the best first, separated by commas. Genie goes on
+with the next one when one fails. The chat page also shows them in an **AI model** list
+under the message box, with ``GENIE_MODEL`` first. A model whose key is missing is not used.
+The choice is kept in the browser, and may change between messages. The ordering rules stay
+the same for every model.
 
 .. code-block:: text
 
-   GENIE_MODEL=nvidia/nemotron-3.5-super-vl:free
-   GENIE_CHOICES=groq/openai/gpt-oss-120b,gemini/gemini-helium
+   GENIE_MODEL=gemini/gemini-3.5-flash-lite
+   GENIE_CHOICES=groq/openai/gpt-oss-120b,nvidia/nemotron-3.5-super-vl:free
 
-When a service says that its limit is reached, or that the model is busy, Genie answers that
-the model is currently not available. The list marks that model until the time the service
-gave, or for one minute if it gave none, and other models keep working. Chat answers 503 if
-such a model is asked for again too early. That message is not counted, and goes back into
-the message box. Genie waits out a limit of up to 12 seconds by itself. A chat message that
-names no model gets the first one that is available.
+When a model reaches a limit, refuses, crashes, sends nothing or needs more than 20 seconds,
+Genie passes the unfinished answer to the next model. That one sees the steps that are
+already done, so no dish is added twice. The person only waits a little longer. For example,
+if GPT-OSS adds a dish and then reaches its limit, Flash-Lite shows the order.
+
+- The chosen model is asked first, then the others in their order.
+- A model at a limit is left out until the time its service gave, or for one minute if it gave
+  none. The list marks it as currently not available. One that failed in another way is asked
+  last for a minute.
+- When no model is left, Genie waits out a limit of up to 12 seconds. After that it says that
+  its models are currently not available, and shows the real cart. The next message is then
+  answered with 503 until a model is ready. It is not counted, and goes back into the message
+  box.
+
+The tools at ``/mcp`` and the buttons of the page use no AI model, so none of this can stop
+them.
 
 Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
@@ -75,7 +86,7 @@ than $10 of credit or 1,000 a day after that. A free model can also be busy, so 
 to three, separated by commas. OpenRouter tries them in that order. Test each one first,
 because free models differ widely.
 
-The three free models were chosen on 25 December 2026 from ten that were tried. The others
+The three free OpenRouter models were chosen on 25 December 2026 from ten that were tried. The others
 were busy, too slow or no longer available. **Nemotron 3.5 Super** finished an order with
 edits, approval, tracking and cancellation, and ignored an instruction hidden in a dish
 name. **Nemotron 3 Nano** ignored the hidden instruction too. **Nemotron 3.5 Lightning** did
@@ -85,8 +96,15 @@ card and the diet and allergen rules do not depend on the model.
 
 In December 2026 Groq's free plan allowed 100 requests a day for each model and 8,000 tokens
 a minute. One request from Genie takes about 5,000 tokens, so two people at once can reach
-that limit. Google shows the limits of a Gemini key only in AI Studio. The four Groq and
-Gemini models have not answered as Genie yet. Test one with its key in ``.env``:
+that limit. Google shows the limits of a Gemini key only in AI Studio.
+
+On 25 December 2026 each free model got one food request on the public site. **GPT-OSS 120B**
+on Groq and **Gemini 3.5 Flash-Lite** answered with matching dishes in two to four seconds.
+The OpenRouter models and Qwen were busy or at a limit, and Gemini Helium did not finish. The
+order of the list follows from this and the earlier tests. Flash-Lite completed an order with
+an edit and an approval. GPT-OSS reached its limit at the second message of a quick
+conversation. Helium took up to 21 seconds and failed twice, and Qwen reached its limit before
+it could answer. Test a model with its key in ``.env``:
 
 .. code-block:: console
 
@@ -284,7 +302,14 @@ Function reference
 
 .. autofunction:: save_chat
 
+.. autofunction:: without_private_notes
+
 .. autoexception:: ModelError
+
+.. currentmodule:: twiggy.relay
+
+.. autoclass:: Relay
+   :members:
 
 .. currentmodule:: twiggy.memory
 

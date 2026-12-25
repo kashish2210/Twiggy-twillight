@@ -17,8 +17,8 @@ TOOL_CALLS = 15
 TURN_SECONDS = 90
 # A model at a short limit, such as tokens a minute, gets this many seconds before Genie gives up on it.
 PATIENCE = 12
-UNAVAILABLE = ("This AI model is currently not available, because its limit is reached or it is busy. "
-               "Choose another AI model, or try again later")
+UNAVAILABLE = ("Genie's AI models are currently not available, because their limits are reached or they are busy. "
+               "Try again in a few minutes")
 FULL_TURNS = 2
 KEPT_TURNS = 20
 NAME_LENGTH = 60
@@ -70,12 +70,39 @@ class ModelError(Exception):
     """Report that the model gave no usable answer.
 
     ``retry`` says if trying again may help. ``limited`` says that a limit of its service is
-    reached, and ``wait`` is how many seconds that lasts, or None if unknown.
+    reached, and ``wait`` is how many seconds that lasts, or None if unknown. ``others`` says
+    that the next call goes to a different model, so there is nothing to wait for.
     """
 
     def __init__(self, message, retry=False, limited=False, wait=None):
         super().__init__(message)
-        self.retry, self.limited, self.wait = retry, limited, wait
+        self.retry, self.limited, self.wait, self.others = retry, limited, wait, False
+
+
+def without_private_notes(message):
+    """Copy a message without the hidden thoughts and signatures of the model that wrote it.
+
+    Parameters
+    ----------
+    message : dict
+        One message of a conversation.
+
+    Returns
+    -------
+    dict
+        The same message in a form that any model accepts.
+
+    Examples
+    --------
+    >>> from twiggy.genie import without_private_notes
+    >>> without_private_notes({"role": "assistant", "content": "Hi", "thoughts": ["hmm"]})
+    {'role': 'assistant', 'content': 'Hi'}
+    """
+    kept = {field: value for field, value in message.items() if field not in ("thoughts", "reasoning_details")}
+    if kept.get("tool_calls"):
+        kept["tool_calls"] = [{field: value for field, value in requested.items() if field != "extra_content"}
+                              for requested in kept["tool_calls"]]
+    return kept
 
 
 def new_chat():
@@ -444,8 +471,9 @@ class _Turn:
         return good, answer
 
     async def ask(self, messages):
-        """Ask the model, with one retry for a passing fault."""
-        for attempt in range(2):
+        """Ask the model, with one retry for a passing fault. Each switch to another model is an extra try."""
+        repeated = False
+        while True:
             self.usage["model_calls"] += 1
             # A lost or unreported call may still be billed. Its use stays unknown and is never counted as zero.
             before = {field: self.usage[field] for field in ("prompt_tokens", "completion_tokens", "cost")}
@@ -459,8 +487,11 @@ class _Turn:
                 self.draft.drop()
                 if not error.retry:
                     self.usage.update(before)
-                if attempt or not error.retry or (error.wait or 0) > PATIENCE:
+                if error.others:
+                    continue
+                if repeated or not error.retry or (error.wait or 0) > PATIENCE:
                     raise
+                repeated = True
                 await asyncio.sleep(error.wait or 0)
                 continue
             self.usage.update({field: None if value is None or usage.get(field) is None else value + usage[field]
@@ -625,12 +656,8 @@ async def take_turn(call, tools, model, state, text, tell=None, action=None):
             state["pending"] = None
             turn.draft.drop()
             answer = await turn.failed(getattr(error, "limited", False))
-    for said in spoken:
-        # Hidden thoughts fit only this turn and the model that had them. The next turn may use another one.
-        said.pop("thoughts", None)
-        said.pop("reasoning_details", None)
-        for requested in said.get("tool_calls") or []:
-            requested.pop("extra_content", None)
+    # Hidden thoughts fit only this turn and the model that had them. The next turn may use another one.
+    spoken = [without_private_notes(said) for said in spoken]
     spoken.append({"role": "assistant", "content": answer["reply"], **({"dishes": answer["dishes"]} if answer["dishes"] else {})})
     state["turns"] = [*state["turns"], spoken][-KEPT_TURNS:]
     state["last"] = {"text": text, "answer": answer}

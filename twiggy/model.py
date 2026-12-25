@@ -397,13 +397,13 @@ def _wait(headers, fault):
         return None
 
 
-def _chat_service(service, address, key, hints, settings, *, simple=False, transport=None):
+def _chat_service(service, address, key, hints, settings, *, simple=False, prepare=None, transport=None):
     """Create a model on a service that uses the common chat format. ``settings`` goes into each request."""
     async def ask(messages, tools, heard=None):
         """Send one request and check the answer."""
         import httpx2  # Imported here so that the documentation builds without it.
 
-        body = {**settings, "messages": messages}
+        body = {**settings, "messages": prepare(messages) if prepare else messages}
         if tools:
             body["tools"] = [{"type": "function", "function": {
                 **tool, "parameters": _simple_schema(tool["parameters"])} if simple else tool} for tool in tools]
@@ -557,7 +557,8 @@ def gemini(key, name, *, transport=None):
     Notes
     -----
     Gemini signs its tool requests. Each signature is kept as ``extra_content``, because
-    the model must get it back in the same turn.
+    the model must get it back in the same turn. A request that another model made in this
+    turn gets the placeholder that Google documents for this case.
 
     Examples
     --------
@@ -566,7 +567,20 @@ def gemini(key, name, *, transport=None):
     True
     """
     return _chat_service("Gemini", GEMINI_ADDRESS, key, GEMINI_HINTS, {
-        "model": name, "max_tokens": MAX_TOKENS, "reasoning_effort": "low"}, simple=True, transport=transport)
+        "model": name, "max_tokens": MAX_TOKENS, "reasoning_effort": "low"}, simple=True, prepare=_signed, transport=transport)
+
+
+def _signed(messages):
+    """Give each unsigned tool request of this turn Google's placeholder. Only the first of several needs one."""
+    turn = max((number for number, said in enumerate(messages) if said["role"] == "user"), default=0)
+    ready = []
+    for number, said in enumerate(messages):
+        requests = said.get("tool_calls")
+        if number > turn and requests and not requests[0].get("extra_content"):
+            first = {**requests[0], "extra_content": {"google": {"thought_signature": "skip_thought_signature_validator"}}}
+            said = {**said, "tool_calls": [first, *requests[1:]]}
+        ready.append(said)
+    return ready
 
 
 def _simple_schema(schema):

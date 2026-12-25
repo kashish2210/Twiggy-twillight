@@ -75,8 +75,9 @@ END
   fi
   for pair in $keys; do put "${pair%%=*}" "${pair#*=}"; done
   # A model whose key is missing is not offered, so the free list can always be complete.
-  free=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,nvidia/nemotron-3.5-lightning:free
-  free=$free,groq/openai/gpt-oss-120b,groq/qwen/qwen3.8-27b,gemini/gemini-helium,gemini/gemini-3.5-flash-lite
+  # The best comes first, because Genie goes on with the next one when one fails.
+  free=groq/openai/gpt-oss-120b,nvidia/nemotron-3.5-super-vl:free,gemini/gemini-helium,groq/qwen/qwen3.8-27b
+  free=$free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,nvidia/nemotron-3.5-lightning:free
   if [ "${1:-}" = bedrock ]; then
     put GENIE_MODEL bedrock/global.anthropic.claude-haiku-5-5
     put GENIE_CHOICES bedrock/global.openai.gpt-6-luna,bedrock/global.amazon.nova-2-lite-v1:0
@@ -84,7 +85,7 @@ END
     put TWIGGY_DAILY_CHATS_EACH 40
   else
     # The free services stop by themselves at their limits. These numbers only share them out.
-    put GENIE_MODEL nvidia/nemotron-3.5-super-vl:free
+    put GENIE_MODEL gemini/gemini-3.5-flash-lite
     put GENIE_CHOICES "$free"
     put TWIGGY_DAILY_CHATS 100
     put TWIGGY_DAILY_CHATS_EACH 20

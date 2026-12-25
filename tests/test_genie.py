@@ -19,7 +19,7 @@ import httpx2
 from fastapi.testclient import TestClient
 
 from tests.databases import new_database
-from twiggy import genie, seed
+from twiggy import genie, relay, seed
 from twiggy.api import create_app
 from twiggy.database import open_database
 from twiggy.genie import ModelError, read_answer
@@ -468,7 +468,7 @@ class Conversation(Chat):
             self.assertNotIn("secret", str(second.seen))
 
     def test_a_model_at_its_limit(self):
-        """The user reads that the model is not available. It is not asked again until the limit ends."""
+        """Another model answers. The one at its limit is not asked again until the limit ends."""
         now, calls = [NOW], []
 
         async def limited(messages, tools):
@@ -476,7 +476,7 @@ class Conversation(Chat):
             calls.append(1)
             raise ModelError("limit", retry=True, limited=True, wait=3600)
         other = Script()
-        other.steps[:] = ["Hello from two."]
+        other.steps[:] = ["Hello from two.", "Two again.", "Still two."]
         with TestClient(create_app(self.path, clock=lambda: now[0], ask_model={"groq/a": limited, "gemini/b": other})) as client:
             def say(turn, **extra):
                 """Send one message."""
@@ -487,17 +487,83 @@ class Conversation(Chat):
                 return [one["available"] for one in client.get("/api/models", headers=self.auth).json()]
             self.assertEqual(offered(), [True, True])
             answer = say(0, model="groq/a").json()
-            self.assertEqual((answer["kind"], len(calls)), ("error", 1), "a long limit is not tried twice")
-            self.assertIn("currently not available", answer["reply"])
-            self.assertEqual(offered(), [False, True])
-            refused = say(1, model="groq/a")
-            self.assertEqual((refused.status_code, len(calls)), (503, 1))
-            self.assertIn("currently not available", refused.json()["detail"])
-            self.assertEqual(say(1).json()["reply"], "Hello from two.", "without a choice, a model that works answers")
+            self.assertEqual((answer["kind"], answer["reply"]), ("answer", "Hello from two."))
+            self.assertEqual((len(calls), offered()), (1, [False, True]), "a long limit is not tried twice")
+            self.assertEqual((say(1, model="groq/a").json()["reply"], len(calls)), ("Two again.", 1))
             now[0] += 3601
             self.assertEqual(offered(), [True, True])
-            self.assertEqual(say(2, model="groq/a").json()["kind"], "error")
-            self.assertEqual(len(calls), 2)
+            self.assertEqual((say(2, model="groq/a").json()["reply"], len(calls)), ("Still two.", 2))
+
+    def test_every_model_at_its_limit(self):
+        """Only when no model is left does the user read that, and the next message is refused without counting."""
+        calls = []
+
+        def busy(name):
+            """Build a model that reports a long limit."""
+            async def model(messages, tools):
+                calls.append(name)
+                raise ModelError("limit", retry=True, limited=True, wait=3600)
+            return model
+        with TestClient(create_app(self.path, clock=lambda: NOW, ask_model={name: busy(name) for name in "abc"})) as client:
+            answer = client.post("/api/chat", headers=self.auth, json={"turn": 0, "text": "hi", "model": "b"}).json()
+            self.assertEqual((answer["kind"], calls), ("error", ["b", "a", "c"]), "the choice first, then the given order")
+            self.assertIn("currently not available", answer["reply"])
+            refused = client.post("/api/chat", headers=self.auth, json={"turn": 1, "text": "hi"})
+            self.assertEqual((refused.status_code, len(calls)), (503, 3))
+            self.assertIn("currently not available", refused.json()["detail"])
+
+    def test_switch_in_the_middle_of_an_answer(self):
+        """The next model goes on from the finished steps. Nothing is added twice, and private notes stay behind."""
+        asked = []
+
+        async def first(messages, tools):
+            """Add a dish, then reach a limit."""
+            asked.append("first")
+            if len(asked) > 1:
+                raise ModelError("limit", retry=True, limited=True, wait=30)
+            return {"content": None, "reasoning_details": ["SECRET"], "tool_calls": [{
+                "id": "1", "type": "function", "extra_content": {"google": {"thought_signature": "SECRET"}},
+                "function": {"name": "add_to_cart", "arguments": '{"dish_id": "D0001"}'}}]}, {}
+        second = Script()
+        second.steps[:] = [PREVIEW]
+        with TestClient(create_app(self.path, clock=lambda: NOW, ask_model={"a": first, "b": second})) as client:
+            answer = client.post("/api/chat", headers=self.auth, json={"turn": 0, "text": "add the dosa"}).json()
+        self.assertEqual((answer["kind"], answer["preview"]["item_count"], self.cart()), ("approval", 1, {"D0001": 1}))
+        self.assertEqual((asked, answer["usage"]["model_calls"]), (["first", "first"], 3))
+        self.assertIn("add_to_cart", second.seen[0])
+        self.assertNotIn("SECRET", second.seen[0])
+
+    def test_every_fault_switches(self):
+        """A wrong key, a crash, silence or an empty answer moves on. That model is asked last for a while."""
+        async def silent():
+            """Never answer."""
+            await asyncio.sleep(30)
+
+        async def crash():
+            """Fail in a way that nobody planned."""
+            raise ValueError("bug")
+
+        async def refuse():
+            """Refuse the key."""
+            raise ModelError("refused (401)")
+
+        async def empty():
+            """Answer with nothing."""
+            return {"content": " "}, {}
+        for number, fault in enumerate((silent, crash, refuse, empty)):
+            calls, second = [], Script()
+            second.steps[:] = ["Here.", "Again."]
+
+            async def broken(messages, tools, fault=fault, calls=calls):
+                """Fail in the chosen way."""
+                calls.append(1)
+                return await fault()
+            with self.subTest(fault.__name__), mock.patch.object(relay, "SWITCH_SECONDS", 0.2), \
+                    TestClient(create_app(self.path, clock=lambda: NOW, ask_model={"a": broken, "b": second})) as client:
+                replies = [client.post("/api/chat", headers=self.auth, json={"turn": 2 * number + turn, "text": "hi"}).json()["reply"]
+                           for turn in (0, 1)]
+                self.assertEqual((replies, len(calls)), (["Here.", "Again."], 1))
+                self.assertTrue(client.get("/api/models", headers=self.auth).json()[0]["available"], "no limit was reported")
 
     def test_a_short_limit_is_waited_out(self):
         """A limit of a moment costs a moment, and the user never sees it."""
@@ -726,6 +792,29 @@ class GroqAndGemini(unittest.TestCase):
             self.assertEqual((message, usage["cost"]), ({"content": "hello"}, None))
             field = body["tools"][0]["function"]["parameters"]["properties"]["note"]
             self.assertEqual("anyOf" in field, connect is groq)
+
+    def test_gemini_takes_over_from_another_model(self):
+        """Google refuses an unsigned request of this turn, so its documented placeholder stands in."""
+        def request(call_id, **extra):
+            """Build one tool request."""
+            return {"id": call_id, "type": "function", "function": {"name": "view_cart", "arguments": "{}"}, **extra}
+        signed = {"extra_content": {"google": {"thought_signature": "S"}}}
+        messages = [{"role": "user", "content": "one"}, {"role": "assistant", "content": None, "tool_calls": [request("old")]},
+                    {"role": "user", "content": "two"}, {"role": "assistant", "content": None, "tool_calls": [request("a"), request("b")]},
+                    {"role": "assistant", "content": None, "tool_calls": [request("c", **signed)]}]
+        sent, before = [], json.dumps(messages)
+
+        def handler(sending):
+            """Record the request and answer."""
+            sent.append(json.loads(sending.content)["messages"])
+            return httpx2.Response(200, json={"choices": [{"message": {"content": "hello"}}]})
+        for connect in (gemini, groq):
+            self.ask(connect, "some-model", handler, messages=messages)
+        marks = [call.get("extra_content", {}).get("google", {}).get("thought_signature")
+                 for said in sent[0] for call in said.get("tool_calls", [])]
+        self.assertEqual(marks, [None, "skip_thought_signature_validator", None, "S"])
+        self.assertEqual(json.dumps(sent[1]), before)
+        self.assertEqual(json.dumps(messages), before, "the conversation itself is unchanged")
 
     def test_gemini_signatures_in_a_stream(self):
         """Two requests with the same number stay apart, and each keeps its own signature."""

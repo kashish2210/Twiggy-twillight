@@ -767,3 +767,23 @@ DOC-035 · Keep order limits when switching restaurants
   They do not measure how a language model interprets a user's request.
 - **Assistance.** Codex reproduced the failures, changed the code, added tests
   and updated the guide.
+
+DOC-036 · Genie goes on with the next AI model
+----------------------------------------------
+
+- **Scope.** ``Relay`` passes an unfinished answer to the next model when one is at a limit,
+  fails or is too slow. ``without_private_notes`` removes what only the first model understands,
+  and ``gemini`` adds Google's documented placeholder for a missing signature. ``deploy/start.sh``
+  and ``.env.example`` now list the free models from best to worst, with Gemini 3.5 Flash-Lite
+  first in place of Nemotron 3.5 Super. Changed :doc:`genie` and :doc:`deploy`.
+- **Sources.** Google's page on `thought signatures
+  <https://ai.google.dev/gemini-api/docs/thought-signatures>`_ names the placeholder.
+- **Verification.** Tests cover a limit in the middle of an order, a refused key, a crash,
+  silence, an empty answer and all models at their limit. The Python tests pass on SQLite and
+  PostgreSQL. The setup script was run with invented keys and without Docker, and wrote the
+  new order. Each free model got at least one request on the public site before the change.
+- **Limitations.** A switch between the real Groq and Gemini services was not tested, because
+  their keys are only on the server. The order comes from one or two short conversations with each model on one
+  day. If every free service is at its limit, Genie still has to say so. A server that is
+  already set up keeps its order until ``deploy/.env`` is changed.
+- **Assistance.** Claude Code tested the models and wrote the change. Owner review remains open.

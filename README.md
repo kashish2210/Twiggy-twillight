@@ -75,7 +75,7 @@ Whichever way you order, you pass through the two orange boxes. The AI model can
 - **Approve the exact order** before it is placed, and twice above ₹2,000.
 - **Follow the order live**, from placed to delivered.
 - **Ask for "my usual"** once you have ordered before.
-- **Choose the AI model**, and see which ones are available now.
+- **Choose the AI model**, and see which ones are available now. If one fails or reaches its limit, Genie finishes the answer with the next.
 - **Start without an account.** After three messages, sign up and keep your cart and chat.
 
 ## MCP features

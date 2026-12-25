@@ -59,7 +59,7 @@ Three things to notice:
 | HTTP API | [`api.py`](twiggy/api.py) | Check who is calling, then stream chat and order updates |
 | Accounts | [`accounts.py`](twiggy/accounts.py), [`amazon.py`](twiggy/amazon.py) | Sign-up, demo, Login with Amazon, profile, tokens |
 | Genie | [`genie.py`](twiggy/genie.py), [`memory.py`](twiggy/memory.py) | Run one chat turn, read the yes, remember "my usual" |
-| Models | [`model.py`](twiggy/model.py) | Make five different AI services look the same |
+| Models | [`model.py`](twiggy/model.py), [`relay.py`](twiggy/relay.py) | Make five different AI services look the same, and go on with the next model when one fails |
 | MCP server | [`mcp_server.py`](twiggy/mcp_server.py) | Offer the eight tools with typed input and output |
 | Rules | [`search.py`](twiggy/search.py), [`eligibility.py`](twiggy/eligibility.py), [`cart.py`](twiggy/cart.py), [`approval.py`](twiggy/approval.py), [`orders.py`](twiggy/orders.py) | Decide what is allowed |
 | Storage | [`database.py`](twiggy/database.py), [`postgres.py`](twiggy/postgres.py), [`seed.py`](twiggy/seed.py) | Hold the tables and import the 120 restaurants and 3,000 dishes |

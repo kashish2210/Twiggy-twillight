@@ -37,15 +37,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Route
 
-from twiggy import accounts, amazon, genie, mcp_server, memory, model, orders, search
+from twiggy import accounts, amazon, genie, mcp_server, memory, model, orders, relay, search
 from twiggy.database import open_database, serve_database, transaction
 
 LOG = logging.getLogger("twiggy.api")
 QUIET_SECONDS = 15
 # How soon a viewer sees a cancellation. Stages arrive on time, because their times are known.
 LOOK_SECONDS = 1
-# How long a model counts as not available when its service does not say how long the limit lasts.
-REST_SECONDS = 60
 
 
 class EvalProfile(BaseModel):
@@ -414,8 +412,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
     clock : callable, optional
         Returns Unix time in seconds. Tests replace it to check expiry.
     ask_model : callable, dict or None, optional
-        Model for :func:`twiggy.genie.take_turn`, or several by name, the default
-        first. Defaults to those that ``GENIE_MODEL`` and ``GENIE_CHOICES`` name. One
+        Model for :func:`twiggy.genie.take_turn`, or several by name, the best
+        first. If one fails, :class:`twiggy.relay.Relay` goes on with the next. Defaults to those that ``GENIE_MODEL`` and ``GENIE_CHOICES`` name. One
         whose key is missing is left out. If none is left, chat answers 503.
 
     Returns
@@ -454,7 +452,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
                                       os.environ.get("GEMINI_API_KEY", "").strip())
     else:
         models = ask_model if isinstance(ask_model, dict) else {"default": ask_model}
-    live, working, resting = {}, set(), {}
+    shared = relay.Relay(models, clock)
+    live, working = {}, set()
     server = mcp_server.build_server(database, clock, stage_seconds)
     server.streamable_http_app(**mcp_server.http_options(filter(None, map(str.strip, origins))))
 
@@ -632,33 +631,12 @@ def create_app(database=None, clock=time.time, ask_model=None):
         except (accounts.AccountError, search.SearchError) as error:
             return False, str(error)
 
-    def available(name):
-        """Say if a model can answer now, as far as this server knows."""
-        return clock() >= resting.get(name, 0)
-
-    def watched(name):
-        """Wrap a model so that the server remembers when its service reports a limit."""
-        async def ask(*request):
-            """Pass one request on."""
-            try:
-                answer = await models[name](*request)
-            except genie.ModelError as error:
-                if error.limited:
-                    resting[name] = clock() + min(REST_SECONDS if error.wait is None else error.wait, 86400)
-                raise
-            resting.pop(name, None)
-            return answer
-        ask.streams = getattr(models[name], "streams", False)
-        return ask
-
     async def answer_chat(body, caller, tell=None):
         """Finish one turn, or refuse it before anything happens."""
         user_id, token = caller
         if not models:
             raise HTTPException(503, "Genie has no AI model. Set GENIE_MODEL and the key it needs, and restart")
-        # Without a choice, the first model that can answer now is used.
-        chosen = next(filter(available, models), next(iter(models))) if body.model is None else body.model
-        if chosen not in models:
+        if body.model is not None and body.model not in models:
             raise HTTPException(422, "That AI model is not offered here. Choose another one")
         lock = talking.setdefault(user_id, asyncio.Lock())
         async with lock:
@@ -673,7 +651,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
                                          "You keep your cart and this chat")
             # Neither a yes to a shown order nor a tap on Review order needs the model.
             simple = bool(state["pending"] or body.action)
-            if not available(chosen) and not simple:
+            if not simple and not any(map(shared.available, models)):
                 # Refused before it counts.
                 raise HTTPException(503, genie.UNAVAILABLE)
             if any(limits) and not await run_in_threadpool(count_chat, user_id, simple):
@@ -696,7 +674,7 @@ def create_app(database=None, clock=time.time, ask_model=None):
                         return True, result.structured_content
                     tools = [{"name": tool.name, "description": tool.description, "parameters": tool.input_schema}
                              for tool in (await client.list_tools()).tools] + [MEMORY_TOOL]
-                    answer = await genie.take_turn(call, tools, watched(chosen), state, body.text, tell, body.action)
+                    answer = await genie.take_turn(call, tools, shared.start(body.model), state, body.text, tell, body.action)
             if not await run_in_threadpool(store_chat, user_id, turn, state):
                 raise HTTPException(409, "This chat has moved on. Read it again before you answer")
             if demo is not None and answer["kind"] != "error" and body.action is None:
@@ -705,8 +683,8 @@ def create_app(database=None, clock=time.time, ask_model=None):
 
     @app.get("/api/models")
     def list_models(caller: Caller) -> list[ModelChoice]:
-        """List the AI models that Genie can use here, the default first, and which can answer now."""
-        return [ModelChoice(id=name, name=model.model_name(name), available=available(name)) for name in models]
+        """List the AI models that Genie can use here, the best first, and which can answer now."""
+        return [ModelChoice(id=name, name=model.model_name(name), available=shared.available(name)) for name in models]
 
     @app.post("/api/chat")
     async def chat(body: ChatMessage, caller: Caller) -> ChatAnswer:

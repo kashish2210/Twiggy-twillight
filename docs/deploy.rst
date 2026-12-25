@@ -19,7 +19,7 @@ models through OpenRouter, Groq and Gemini, or paid ones through Amazon Bedrock.
      - Lightsail, Linux, 2 GB
      - $12 a month
    * - Genie's model
-     - OpenRouter, Groq and Gemini, by default Nemotron 3.5 Super
+     - OpenRouter, Groq and Gemini, Gemini 3.5 Flash-Lite first
      - Free, up to the daily limit of each service
    * - Or a paid model
      - Bedrock, by default Claude Haiku 5.5
@@ -44,8 +44,8 @@ one for this server alone.
   project without billing.
 
 The start command asks for each one and offers the models from :doc:`genie` whose key it
-has. At a limit the page says that the model is currently not available, and nothing is
-charged.
+has. When one reaches its limit, Genie goes on with the next, so more keys mean fewer pauses.
+Nothing is charged.
 
 Or create a Bedrock key
 -----------------------
@@ -199,6 +199,9 @@ Update, stop and remove
 - **Add or replace a free key.** ``sudo sh deploy/start.sh key``. A skipped key stays as it
   was. For Bedrock use ``bedrock`` instead of ``key``. The models and daily limits follow.
   The address and the data stay.
+- **Change the order of the models.** Edit ``GENIE_MODEL`` and ``GENIE_CHOICES`` in ``deploy/.env``.
+  An update keeps the models that are there, so a new default in the script does not reach a
+  server that is already set up.
 - **Change a setting.** Edit ``deploy/.env`` with ``sudo nano`` and run the start command.
 - **See what is wrong.** ``sudo docker compose -f deploy/compose.yaml logs api``. "Bedrock
   refused the request (403)" means the key is wrong, expired or may not use the model. "AWS
