@@ -71,6 +71,11 @@ if GPT-OSS adds a dish and then reaches its limit, Flash-Lite shows the order.
 The tools at ``/mcp`` and the buttons of the page use no AI model, so none of this can stop
 them.
 
+Genie answers in the language of the latest message, whatever language earlier answers used.
+With each message, the code also names its writing system, such as Latin or Devanagari,
+because a model that takes over may copy the language of the one before it. This is an
+instruction to the model, not a check of its answer. The order card is always in English.
+
 Never use ``claude-cli/`` on a public server. Strangers would spend your plan.
 
 .. code-block:: console
@@ -347,7 +352,7 @@ It makes no paid calls. Its scripted model also misbehaves on purpose.
 claims cut into pieces of every size, and broken model streams. ``tests/test_memory.py``
 covers EXTRA-02: a new user, a changed profile, a changed menu and other users.
 
-A small check holds fifteen conversations with a real model and a temporary database. Read
+A small check holds sixteen conversations with a real model and a temporary database. Read
 the replies yourself, because it checks only what was done.
 
 .. code-block:: console

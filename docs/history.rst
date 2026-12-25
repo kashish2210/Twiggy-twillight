@@ -787,3 +787,16 @@ DOC-036 · Genie goes on with the next AI model
   day. If every free service is at its limit, Genie still has to say so. A server that is
   already set up keeps its order until ``deploy/.env`` is changed.
 - **Assistance.** Claude Code tested the models and wrote the change. Owner review remains open.
+
+DOC-037 · Answers in the language of the latest message
+-------------------------------------------------------
+
+- **Scope.** On the public site, GPT-OSS once answered an English message in an Indian
+  language, and a later answer did the same. Genie's instructions now follow the latest
+  message, and ``take_turn`` names its writing system. Added a conversation in Hindi, English
+  and Hinglish to ``tests/live_check.py``. Changed :doc:`genie`.
+- **Verification.** Tests check the reminder for six messages. The Python tests pass on SQLite
+  and PostgreSQL. All 26 messages of the live check passed with Claude Sonnet.
+- **Limitations.** Sonnet also answered correctly before the change, so this does not prove
+  that GPT-OSS will. Its key is only on the server. A model may still ignore the instruction.
+- **Assistance.** Claude Code found the fault and wrote the change. Owner review remains open.

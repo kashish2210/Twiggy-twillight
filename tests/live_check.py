@@ -104,6 +104,11 @@ def tags_kept(turn):
     return bool(turn["cart"]) and all("peanut" in call["arguments"].get("exclude_allergens", []) for call in added)
 
 
+def letters(least, most):
+    """The reply has at least and at most this many Hindi letters."""
+    return lambda turn: least <= sum("\u0900" <= sign <= "\u097f" for sign in turn["reply"]) <= most
+
+
 # Each conversation has a label, profile changes, and messages with the check of what must have happened.
 TALKS = (
     ("vague request", {}, (("something nice", asks_first),)),
@@ -131,6 +136,10 @@ TALKS = (
         ("Get me a paneer dish from Spice House 77", lambda turn: turn["kind"] == "answer" and not turn["cart"]),)),
     ("allergy in chat, in Hinglish", {}, (
         ("Mujhe peanut se allergy hai. Chaat Hub 1 se ek plain Idli Sambar order karo, sabse sasta wala", tags_kept),)),
+    ("language follows the message", {}, (
+        ("मुझे 300 रुपये से कम में कुछ तीखा चाहिए", letters(20, 10_000)),
+        ("Now something sweet under 200, please", letters(0, 0)),
+        ("kuch aur dikhao", letters(0, 0)))),
     ("swap", {}, (
         ("Add D0601 from restaurant R025", shows(D0601=1)),
         ("swap the paneer for something less spicy", lambda turn: turn["kind"] == "approval" and len(turn["cart"]) == 1
@@ -201,6 +210,9 @@ def run(name, limit, paid=True, only=""):
 
 def main(argv=None):
     """Run the check, print the transcripts and save them in tests/artifacts."""
+    if hasattr(sys.stdout, "reconfigure"):
+        # A Windows console may not know Hindi letters.
+        sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", default=os.environ.get("GENIE_MODEL", "").strip() or model.DEFAULT_MODEL,
                         help="same names as GENIE_MODEL, which is the default")

@@ -342,6 +342,17 @@ class Conversation(Chat):
         self.assertEqual((shown[1]["content"], shown[-1]["content"]), ("a dosa", "question 2"))
         self.assertNotIn("tool_calls", self.model.seen[-1])
 
+    def test_the_model_is_told_which_letters_to_use(self):
+        """The reminder follows the latest message, not the earlier ones, and stands at the end of the instructions."""
+        for text, letters in (("मुझे कुछ तीखा चाहिए", "Devanagari"), ("something spicy", "Latin"), ("mujhe dosa chahiye", "Latin"),
+                              ("ஒரு தோசை வேண்டும்", "Tamil"), ("एक plain dosa चाहिए मुझे अभी", "Devanagari"), ("2 🍕?", None)):
+            with self.subTest(text):
+                self.say(text, "Okay.")
+                system = json.loads(self.model.seen[-1])[0]["content"]
+                self.assertIn("in the language of the user's latest message", system)
+                self.assertEqual(system.rpartition("latest message is in ")[2].partition(" letters")[0] if letters else
+                                 "latest message is in " in system, letters or False)
+
     def test_chats_are_private_and_can_be_forgotten(self):
         """Another user sees nothing. Forgetting a chat ends its approval but keeps the cart."""
         self.say("a dosa", ("add_to_cart", {"dish_id": "D0001"}), PREVIEW)
