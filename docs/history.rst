@@ -800,3 +800,17 @@ DOC-037 · Answers in the language of the latest message
 - **Limitations.** Sonnet also answered correctly before the change, so this does not prove
   that GPT-OSS will. Its key is only on the server. A model may still ignore the instruction.
 - **Assistance.** Claude Code found the fault and wrote the change. Owner review remains open.
+
+DOC-038 · Test logins and feature status in the README
+------------------------------------------------------
+
+- **Scope.** The README now has the test logins, the status of each requirement, a link to
+  ``.env.example`` and a section for this log. Renamed two headings in ``ARCHITECTURE.md``.
+- **Verification.** Started a demo in Chrome Incognito. Tested all four diets and the
+  README's peanut refusal. Verified all eight tool schemas on two protocol versions. Scanned
+  both public branches with Gitleaks. The three matches were two token placeholders
+  and an invented setup key.
+- **Limitations.** The feature table includes earlier results. The public checks used
+  the demo and MCP without sending a message to a model.
+- **Assistance.** Claude Code drafted the checklist updates. Codex verified the public
+  repository and demo, checked the MCP contract and clarified the links and login steps.

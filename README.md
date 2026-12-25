@@ -1,8 +1,8 @@
-# [Twiggy Genie](https://twiggy-genie-5jj5kf.amplify.app/)
+# [Twiggy Genie](https://15-207-133-118.sslip.io/)
 
 **Order food by talking to an AI, without letting the AI make the dangerous decisions.**
 
-Say "something spicy under ₹300, no peanuts, I'm vegetarian" to Genie, Twiggy's own chat assistant, or to any AI assistant that can use MCP tools. Both use the same tools and the same safety rules, and nothing is ordered until you say yes.
+Say "something spicy under ₹300, no peanuts, I'm vegetarian" to Genie or another assistant that can use MCP tools. Both use the same ordering rules. Genie asks for your approval before placing an order. Other MCP clients must ask you before using the confirmation ID.
 
 ## Visit
 
@@ -10,6 +10,7 @@ Say "something spicy under ₹300, no peanuts, I'm vegetarian" to Genie, Twiggy'
 |---|---|---|
 | Amazon Lightsail | **[15-207-133-118.sslip.io](https://15-207-133-118.sslip.io)** | The app. Choose **Try demo**, no account needed |
 | AWS Amplify | **[twiggy-docs.amplify.app](https://twiggy-docs.amplify.app/)** | The manual |
+| AWS Amplify | [Project introduction](https://twiggy-genie-5jj5kf.amplify.app/) | Optional static walkthrough |
 | Amazon Lightsail | `https://15-207-133-118.sslip.io/mcp` | The MCP server, for AI assistants |
 | GitHub | [kashish2210/Twiggy-twillight](https://github.com/kashish2210/Twiggy-twillight) | This code |
 
@@ -34,6 +35,36 @@ Use **`https://15-207-133-118.sslip.io`** as the base URL for automated tests. B
 3. **Verify the connection.** List tools to see [all eight MCP tools](#mcp-features). Call `view_cart` with `{}` and expect an empty cart for a fresh user. With the sample profile, `add_to_cart` with `{"dish_id":"D0010"}` should refuse the peanut-containing dish and leave the cart empty.
 
 4. **Test checkout.** Add an eligible dish, call `preview_order` and review the total. After approval, pass the returned `confirmation_id` to `place_order`. Above ₹2,000, the first approval returns a second ID. Confirm again with that ID to place the order.
+
+### Test logins
+
+There is no shared password, because every tester gets a separate cart and order history.
+
+| To test | Do this |
+|---|---|
+| MCP tools | Create a token with `POST /api/eval/token`, as in step 1 |
+| The web app, quickly | Choose **Try demo**, review the city, diet and budget, then select **Start demo**. You get three chat messages without signing up |
+| The web app, with an account | Choose **Sign in** → **Create account**. Use a unique test email at `example.com` and a new password. No email is sent |
+
+The free-model deployment defaults to 100 chat messages a day across all users and 20 per account. The MCP tools and the **+** and **−** buttons do not count.
+
+## Feature status
+
+| Requirement | Status | Where to look |
+|---|---|---|
+| M1 Accounts and profile | Done | [Accounts](docs/accounts.rst) |
+| M2 Commerce API and order simulator | Done | [Search](docs/discovery.rst), [cart](docs/cart.rst), [orders](docs/orders.rst) |
+| M3 MCP server | Done. Tested with MCP Inspector and Claude Code | [MCP](docs/mcp.rst) |
+| M4 Genie agent | Done | [Genie](docs/genie.rst) |
+| M5 Guardrails in code | Done | [Diet and allergens](docs/eligibility.rst), [approval](docs/approval.rst), [untrusted text](docs/untrusted.rst) |
+| M6 Evaluation | Done. All 40 sample requests | [Results](#evaluation) |
+| G1 Streaming replies and visible tool calls | Done | [Web app](docs/web.rst) |
+| G2 Memory of past orders | Done | [Genie](docs/genie.rst) |
+| G3 Live order tracking | Done | [Tracking](docs/tracking.rst) |
+| Bonus: Hinglish | Works in chat. Right after messages in Hindi letters, the answer may also use Hindi letters | [Genie](docs/genie.rst) |
+| Bonus: voice, group orders, suggestions by time or weather | Not built | |
+
+Restaurants, payments and deliveries are simulated.
 
 ## How it works
 
@@ -84,7 +115,7 @@ Whichever way you order, you pass through the two orange boxes. The AI model can
 |---|---|
 | `search_restaurants` | Find dishes by cuisine, name, price, rating, spice, delivery time, diet and allergens. Sort by rating, price or time |
 | `get_menu` | Show a whole menu, with each dish marked as allowed or blocked for this user, and why |
-| `add_to_cart` | Add, change, swap or remove a dish. A refused change alters nothing |
+| `add_to_cart` | Add, change, swap or remove a dish. Switching restaurants preserves the order's diet, allergen exclusions and explicit spending cap. A refused change leaves the cart intact |
 | `view_cart` | Show the cart, the total, the delivery time and any problem |
 | `preview_order` | Show the exact order and return a confirmation ID that lasts five minutes |
 | `place_order` | Place that order. It needs the ID, and repeating it never orders twice |
@@ -98,7 +129,7 @@ Around the tools:
 - **Typed input and output**, and hints that tell a client which tools only read and which change things
 - **Diet and allergens that no request can relax**
 - **Protection from hidden instructions.** Restaurant descriptions never reach an AI
-- **No sessions**, so a restart disconnects nobody
+- **Stateless MCP requests.** After a restart, reconnect with the same unexpired bearer token to resume the saved cart
 
 The [MCP guide](docs/mcp.rst) describes every feature, argument and refusal.
 
@@ -134,7 +165,7 @@ docker compose up --build --wait
 
 The web app is on [port 8861](http://127.0.0.1:8861/) and the manual on [port 8860](http://127.0.0.1:8860/). The [Docker guide](docs/docker.rst) shows how to give Genie an AI model.
 
-**Without Docker**, install [uv](https://docs.astral.sh/uv/) and start the service on port 8000. The [setup command](docs/environment.rst) asks for your database and API keys and writes `.env`, which Git ignores. You can skip every key. Everything except Genie then still works.
+**Without Docker**, install [uv](https://docs.astral.sh/uv/) and start the service on port 8000. [`.env.example`](.env.example) lists every setting without any real key. The [setup command](docs/environment.rst) copies it to `.env`, which Git ignores, and asks for your database and API keys. You can skip every key. Everything except Genie then still works.
 
 ```console
 uv sync
@@ -183,4 +214,8 @@ The menus are fictional, and the dataset has no pictures. We chose one openly li
 
 Python, FastAPI and the official MCP Python SDK. PostgreSQL online and SQLite locally. React, Vite and Ant Design. Caddy and Docker Compose. AI models through OpenRouter, Groq, Gemini, Amazon Bedrock or a local Claude Code.
 
-AI assistants helped to write this project. The [documentation and AI-use log](docs/history.rst) records what they did, how it was checked and what is still open. To contribute, follow the [authoring guide](docs/contributing.rst).
+## AI usage log
+
+Claude Code and Codex wrote most of the code, tests and documentation, directed by the project owner. The **[AI usage log](docs/history.rst)** has one entry for each change: what the assistant did, how it was checked and what is still open.
+
+To contribute, follow the [authoring guide](docs/contributing.rst).

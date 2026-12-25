@@ -64,7 +64,7 @@ Three things to notice:
 | Rules | [`search.py`](twiggy/search.py), [`eligibility.py`](twiggy/eligibility.py), [`cart.py`](twiggy/cart.py), [`approval.py`](twiggy/approval.py), [`orders.py`](twiggy/orders.py) | Decide what is allowed |
 | Storage | [`database.py`](twiggy/database.py), [`postgres.py`](twiggy/postgres.py), [`seed.py`](twiggy/seed.py) | Hold the tables and import the 120 restaurants and 3,000 dishes |
 
-## The data in short
+## The data model in short
 
 ```mermaid
 flowchart LR
@@ -80,7 +80,7 @@ flowchart LR
 
 Every cart, confirmation, order and chat belongs to exactly one user. An order copies the names, prices and address at the moment of approval, so a later menu change cannot rewrite it. [The data model](architecture/data-model.md) shows every table.
 
-## Choices and what they cost
+## Trade-offs: choices and what they cost
 
 | We chose | Because | The price we pay |
 |---|---|---|
