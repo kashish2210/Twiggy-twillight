@@ -733,3 +733,20 @@ DOC-033 · Names without words and very large limits
   Latin names. The public server was not tested.
 - **Assistance.** Claude Code found the problems and wrote the change and tests. Owner review
   remains open.
+
+DOC-034 · Landing page on Amplify
+---------------------------------
+
+- **Scope.** Added the static site under ``landing-page/`` with its own
+  Amplify settings and lockfile. The repository root still builds this manual.
+  See :doc:`deploy` and the landing page README. ``insertLinks`` writes static
+  destinations, ``playOnce`` and ``finish`` control the example, and
+  ``copyAddress`` copies the MCP address or selects it for manual copying.
+- **Verification.** In the new folder, ``npm ci``, ``npm run build`` and
+  ``npm test`` passed. Chrome covered five widths from 320 to 1920 pixels,
+  keyboard navigation, reduced motion, disabled scripts, contrast and links.
+  The first load at 1280 pixels used 67,501 decoded bytes excluding fonts.
+- **Limitations.** The owner will create the separate Amplify app and
+  verify the public landing address. The example makes no real order.
+- **Assistance.** Codex wrote and tested the standalone page, drew the pixel
+  scenes, imported the source and updated the deployment guide.

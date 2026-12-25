@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie — Order food by chatting</title>
+  <meta name="description" content="Tell Genie what you're craving. Order from fictional menus with your diet, allergies and budget checked in code. Try a simulated order without an account.">
+  <meta name="theme-color" content="#161618">
+  <meta property="og:title" content="Twiggy Genie — Tell it what you're craving. It handles the rules.">
+  <meta property="og:description" content="Chat with Genie or bring your own assistant. Try a simulated food order without an account.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Twiggy Genie">
+  <meta property="og:image" content="/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Twiggy Genie, a pixel food stall with a smiling noodle bowl and a spicy red chilli.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/src/style.css">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 16 16"><path d="M8 2h2v2h2v2h2v1h1v2h-1v1h-2v2h-2v2H8v-2h2v-2h2V9H1V7h11V6h-2V4H8z"/></symbol>
+    <symbol id="book" viewBox="0 0 18 16"><path d="M0 1h7v1h4V1h7v13h-7v1H7v-1H0zm2 2v9h5v1h1V4H6V3zm14 0h-4v1h-2v9h1v-1h5z" fill-rule="evenodd"/></symbol>
+    <symbol id="tick" viewBox="0 0 16 16"><path d="M1 7h3v2h2v2h1V9h2V7h2V5h2V3h3v4h-2v2h-2v2h-2v2H8v2H5v-2H3v-2H1z"/></symbol>
+    <symbol id="star" viewBox="0 0 11 11"><path d="M5 0h1v3h1v1h1v1h3v1H8v1H7v1H6v3H5V8H4V7H3V6H0V5h3V4h1V3h1z"/></symbol>
+  </svg>
+  <header class="mast">
+    <div class="wrap bar">
+      <div class="brand"><img src="/logo.svg" width="44" height="44" alt="">Twiggy Genie</div>
+      <nav aria-label="Main">
+        <a class="btn" href="{{docs}}"><svg aria-hidden="true"><use href="#book"/></svg>Docs</a>
+        <a class="btn primary" href="{{app}}">Get started<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="wrap hero">
+      <div class="pitch">
+        <h1>Tell it what<br>you're craving.<br><span>It handles<br>the rules.</span> <img width="82" height="68" src="/chilli.svg" alt=""></h1>
+        <p>Order food by chatting, with your diet, allergies and budget checked in code every time.</p>
+        <div class="actions">
+          <a class="btn primary" href="{{app}}">Get started<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="btn" href="{{docs}}"><svg aria-hidden="true"><use href="#book"/></svg>Docs</a>
+        </div>
+        <small>Try it without an account. Orders are simulated.</small>
+      </div>
+
+      <div class="shop" role="img" aria-label="Example. You ask for something spicy under ₹300, no peanuts, vegetarian. Genie searches for dishes and shows Chilli Paneer for ₹228. You can review the total and approve it.">
+        <div class="backdrop" aria-hidden="true"></div>
+        <svg class="glint a" aria-hidden="true"><use href="#star"/></svg>
+        <svg class="glint b" aria-hidden="true"><use href="#star"/></svg>
+        <svg class="glint c" aria-hidden="true"><use href="#star"/></svg>
+        <div class="awning" aria-hidden="true"></div>
+        <div class="window" aria-hidden="true">
+          <div class="shop-head"><img width="44" height="40" src="/bowl.svg" alt="">Genie <span>Example</span></div>
+          <div class="thread">
+            <div class="speech"><span>something spicy under ₹300, no peanuts, I'm vegetarian</span></div>
+            <div class="search"><svg><use href="#tick"/></svg>Searching for dishes</div>
+            <div class="dish">
+              <img width="140" height="112" src="/chilli-paneer.webp" alt="">
+              <div>
+                <strong>Chilli Paneer</strong>
+                <div class="traits"><i></i>Veg <img src="/chilli.svg" width="23" height="19" alt="">Spicy</div>
+                <b>₹228</b>
+              </div>
+            </div>
+            <div class="approval">
+              <div>Order total <b>₹228</b></div>
+              <span>Approve<svg><use href="#tick"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="checks"></div>
+    <section class="wrap journey" aria-label="Three moments of one order">
+      <ol>
+        <li>
+          <img src="/say.svg" width="122" height="88" alt="" loading="lazy">
+          <h2>Say it</h2>
+          <p>Tell Genie what sounds good and what to leave out.</p>
+        </li>
+        <li>
+          <img src="/bowl.svg" width="116" height="88" alt="" loading="lazy">
+          <h2>See it</h2>
+          <p>See a dish that fits, its price and your order total.</p>
+        </li>
+        <li>
+          <img src="/ride.svg" width="140" height="88" alt="" loading="lazy">
+          <h2>Say yes</h2>
+          <p>Approve the order and follow it from kitchen to door.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="rules">
+      <div class="wrap split">
+        <div>
+          <img width="84" height="94" src="/shield.svg" alt="" loading="lazy">
+          <h2>What the AI <span>cannot do</span></h2>
+        </div>
+        <ul>
+          <li>It cannot add a dish that breaks your diet or lists your allergen.</li>
+          <li>It cannot order without your yes. Above ₹2,000 it needs two.</li>
+          <li>It cannot order twice, even if you tap twice or lose the connection.</li>
+          <li>It cannot be talked out of the rules by text hidden in a menu.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap split connect">
+      <h2>Bring your own <span>assistant</span></h2>
+      <div>
+        <p>Any AI assistant that supports MCP and can send a token can use the same eight tools as Genie. Your diet, budget and final yes get the same checks either way.</p>
+        <div class="address">
+          <code>{{mcp}}</code>
+          <button type="button" hidden aria-label="Copy MCP address"><svg aria-hidden="true" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 0h11v12h-2V2H4zM1 4h10v12H1zm2 2v8h6V6z"/></svg>Copy</button>
+        </div>
+        <p class="feedback" role="status"></p>
+        <a class="more" href="{{guide}}">How to connect<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </section>
+    <section class="wrap flow">
+      <h2>How it fits together</h2>
+      <p>The AI suggests. Ordinary code decides.</p>
+      <div class="diagram" role="img" aria-label="The web app uses Genie, which consults the AI model. Genie and your own assistant both use the same 8 MCP tools. Rules in code check every request to menus, carts and orders.">
+        <div class="inputs">
+          <div class="node web">Web app</div>
+          <div class="node genie">Genie</div>
+          <div class="node model">AI model</div>
+          <div class="node other">Your own assistant</div>
+        </div>
+        <div class="node core">8 MCP tools</div>
+        <div class="node core">Rules in code</div>
+        <div class="node data">Menus, carts<br>and orders</div>
+      </div>
+      <a class="more" href="{{architecture}}">Read the architecture<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </section>
+    <div class="facts">
+      <div class="wrap"><span>120 restaurants</span><span>3,000 dishes</span><span>6 cities</span><span>8 tools</span><small>All data is fictional.</small></div>
+    </div>
+    <section class="wrap closing">
+      <h2>Hungry?</h2>
+      <div class="actions">
+        <a class="btn primary" href="{{app}}">Get started<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a class="btn" href="{{docs}}"><svg aria-hidden="true"><use href="#book"/></svg>Docs</a>
+      </div>
+    </section>
+  </main>
+  <div class="checks"></div>
+  <footer class="wrap bar">
+    <nav aria-label="Further reading"><a href="{{github}}">GitHub</a><a href="{{docs}}">Docs</a><a href="/credits.html">Photo credits</a></nav>
+    <small>A hackathon project. No real food is delivered.</small>
+  </footer>
+</body>
+</html>

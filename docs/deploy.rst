@@ -99,6 +99,34 @@ framework **Other**. Do not add a database. If the build settings are not filled
 Every push to ``main`` then checks the examples and publishes the manual again. A failed
 check stops the new version, and the old one stays online.
 
+Deploy the landing page
+-----------------------
+
+Create a separate Amplify app named ``twiggy-landing`` from the same GitHub
+repository and ``main`` branch. Set **Root directory** to ``landing-page``.
+Leave database and authentication off. The static site needs no credentials.
+
+Check that Amplify detects ``landing-page/amplify.jsonc``. The install
+command is ``npm ci``, the build command is ``npm run build`` and the
+output directory is ``dist``. If the output says ``docs/_build/html``,
+change the root directory before deploying.
+
+To check the same build locally, run these commands from the repository root.
+The test command uses Chrome and saves screenshots under
+``landing-page/tests/artifacts/``.
+
+.. code-block:: console
+
+   cd landing-page
+   npm ci
+   npm run build
+   npm test
+
+Change the app and manual addresses in ``landing-page/src/links.js`` and
+rebuild if either moves. Once you know the landing site's public HTTPS
+origin, you can set ``SITE_ORIGIN`` to that origin and rebuild to give
+social previews an absolute image URL.
+
 Deploy the app
 --------------
 
