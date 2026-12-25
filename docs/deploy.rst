@@ -27,8 +27,8 @@ models through OpenRouter, Groq and Gemini, or paid ones through Amazon Bedrock.
 
 .. note::
 
-   The server files were rehearsed on one computer with a local certificate. They have not
-   yet run on AWS, and no Bedrock model has answered as Genie yet.
+   Since 25 December 2026 the manual is at https://twiggy-docs.amplify.app/ and the app at
+   https://15-207-133-118.sslip.io. No Bedrock model has answered as Genie yet.
 
 Create the free keys
 --------------------

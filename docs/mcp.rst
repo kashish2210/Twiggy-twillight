@@ -1,10 +1,70 @@
 MCP server
 ==========
 
-An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP. All
-eight tools work: ``search_restaurants``, ``get_menu``, ``add_to_cart``,
-``view_cart``, ``preview_order``, ``place_order``, ``track_order`` and
-``cancel_order``. The :doc:`ordering contract <tools>` lists them side by side.
+An AI assistant connects to Twiggy at ``/mcp`` over Streamable HTTP and orders food with
+eight tools. Twiggy's own assistant, :doc:`Genie <genie>`, uses the same address and the same
+tools. The public address is ``https://15-207-133-118.sslip.io/mcp``.
+
+Everything it offers
+--------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 50 26
+
+   * - Tool
+     - Features
+     - Effect
+   * - ``search_restaurants``
+     - Filters by cuisine, dish name, restaurant name, price, rating, spice from 0 to 5,
+       delivery time, diet and allergens. Sorts by rating, price or time. Pages of up to 20
+       restaurants. Names closed places that would match. Reports every limit it applied.
+     - Reads only
+   * - ``get_menu``
+     - The whole menu with prices, spice, allergens and preparation time. Marks each dish as
+       allowed, or names the rule that blocks it.
+     - Reads only
+   * - ``add_to_cart``
+     - Adds, sets an exact quantity, removes or swaps a dish in one step. Starts a new cart
+       after consent. Keeps extra diet, allergen and total limits for the order.
+     - Changes the cart, or refuses and changes nothing
+   * - ``view_cart``
+     - Lines, total and delivery time at today's prices. Problems that stop an order, and
+       notices that need the user's agreement.
+     - Reads only
+   * - ``preview_order``
+     - The exact order with its delivery place, and a confirmation ID for five minutes. Says
+       if a second approval is needed.
+     - Orders nothing
+   * - ``place_order``
+     - Places the previewed order. Asks for a second approval above ₹2,000. Safe to repeat.
+     - Orders once
+   * - ``track_order``
+     - Current stage, its start time, and whether cancelling is still possible. Takes the
+       newest order by default.
+     - Reads only
+   * - ``cancel_order``
+     - Cancels before preparation starts. Safe to repeat.
+     - Cancels one order
+
+The server around the tools:
+
+- **One user for each token.** The user comes from the bearer, never from an argument. Each user
+  has a separate profile, cart, confirmation and orders.
+- **Saved limits always apply.** No argument can relax the diet or allergens of the profile.
+- **Typed in both directions.** Each tool publishes an input and an output schema.
+- **Hints for clients.** Each tool says whether it only reads, may destroy something, or can be
+  repeated safely, so a client knows when to ask its user.
+- **Guidance for the model.** The server sends instructions, and fields explain common traps, such
+  as sending 249 for "under 250".
+- **Helpful refusals.** A refusal names its reason and leaves the cart alone.
+- **No session.** A restart disconnects nobody.
+- **Two protocol versions.** 2026-07-28 and 2025-11-25 are both tested.
+- **Merchant text kept away.** Restaurant descriptions are never sent. See :doc:`untrusted`.
+
+`One door for every assistant
+<https://github.com/kashish2210/Twiggy-twillight/blob/main/architecture/mcp-server.md>`_
+explains this design with a diagram.
 
 Connect a client
 ----------------
@@ -19,7 +79,8 @@ the service and get a token.
 
 :doc:`accounts` shows the ``POST /api/eval/token`` request. Give the client the
 address ``http://127.0.0.1:8000/mcp`` and the header
-``Authorization: Bearer <token>``. For example, save this as a file outside the
+``Authorization: Bearer <token>``. For the public server, get the token from that server and
+use its address, without starting anything yourself. For example, save this as a file outside the
 repository and set ``TWIGGY_MCP_TOKEN`` before starting Claude Code with
 ``--mcp-config``.
 

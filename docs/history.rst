@@ -698,3 +698,22 @@ DOC-031 · Dish photos and ordering by tapping
   of food, not the serving of a restaurant.
 - **Assistance.** Claude Code wrote the code and documentation and chose the photos by eye.
   Owner review remains open.
+
+DOC-032 · Architecture articles and a new README
+------------------------------------------------
+
+- **Scope.** ``ARCHITECTURE.md`` describes the delivered system on one page, with a diagram, the
+  data in short and the trade-offs. The ``architecture`` folder holds seven articles that each
+  answer one question. The README now starts with the public addresses, a diagram and the MCP
+  features. :doc:`mcp` lists every feature of the server in one table. Outdated notes in
+  :doc:`quickstart`, :doc:`untrusted` and :doc:`deploy` were corrected. :doc:`sources` links the
+  dataset and the original of every dish photo.
+- **Correction.** DOC-023 says that the public repository is older than the rehearsed revision.
+  It has been current since 25 December 2026.
+- **Verification.** Statements were compared with the code. An MCP client listed the eight tools
+  with their schemas and hints on a local server, searched, read a menu, and was refused with an
+  invented confirmation ID. Every diagram was drawn with Mermaid, and every relative link was
+  followed.
+- **Limitations.** The public API answered 502 while this was written, so its MCP address
+  was not tested. The articles describe the code of this revision and must change with it.
+- **Assistance.** Claude Code wrote the articles, diagrams and README. Owner review remains open.

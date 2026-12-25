@@ -61,8 +61,9 @@ Dish photos
 The menu has 3,000 dishes but only 46 foods, some in sizes such as "(Large)". Each food has
 one photo in ``web/public/dishes/``, chosen by eye and found by the exact name of the dish. A
 dish with another name gets a pixel bag, never a photo of something else. The photos show the
-food, not the serving of a restaurant. Authors and licenses are on the ``/photo-credits.html``
-page. To add a food, add its photo, its credit and its name in ``web/src/photos.js``, then run:
+food, not the serving of a restaurant. All come from Wikimedia Commons. Authors and
+licenses are in :doc:`sources` and on the ``/photo-credits.html`` page. To add a food, add its
+photo, its credit in both places and its name in ``web/src/photos.js``, then run:
 
 .. code-block:: console
 

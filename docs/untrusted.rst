@@ -53,8 +53,8 @@ new address or a different card. Claude Sonnet
 was not fooled by two such names in four messages, a sample too small to give a rate.
 
 An assistant other than Genie writes its own replies, and Twiggy cannot check them.
-The future chat page must show replies as plain text, so that a reply cannot load a
-hidden link or image.
+The :doc:`chat page <web>` shows bold words, lists and tables in a reply, but never a link,
+image or HTML, so that a reply cannot load anything hidden.
 
 Checks
 ------

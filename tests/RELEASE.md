@@ -42,8 +42,7 @@ A fresh clone of `b9712a1` on Windows 11 with Python 3.14.6, set up from the REA
 
 **Open**
 
-- The public `main` is 11 commits older than the rehearsed revision, so nobody else can reproduce this result yet.
-- There is no deployment. HTTPS, a visit without an account, the wait after an idle period, and streaming through a proxy are unverified.
+- Since 25 December 2026 the public `main` is current, and the app and the manual are deployed. The outside check, a visit without an account, the wait after an idle period, and streaming have not been recorded against the public address.
 - The history scan was a script written for this rehearsal, not a dedicated scanner such as Gitleaks.
 - `npm audit` reports 3 low-severity advisories below `@ant-design/x`. The only fix offered is an older major version of that package.
 - The free model planned for the deployment has not been evaluated.

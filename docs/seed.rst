@@ -7,7 +7,7 @@ rejects the whole import and leaves an existing database as it was.
 Run it
 ------
 
-Place the v1 files in ``dataset/`` as described in ``tests/README.md``. Python
+`Download the v1 files <https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip>`_ and place them in ``dataset/``. See :doc:`sources`. Python
 3.14 is enough. There is nothing to install. From the repository root run this
 command.
 

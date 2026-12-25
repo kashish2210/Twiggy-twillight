@@ -51,5 +51,5 @@ with eight tools, the
 :doc:`diet and allergen rules <eligibility>`, :doc:`search with delivery times
 <discovery>`, the :doc:`cart <cart>`, :doc:`order previews <approval>`,
 :doc:`placing orders <orders>` and :doc:`tracking and cancelling <tracking>` are
-implemented. :doc:`Genie <genie>`, the chat assistant, works with a scripted model and
-awaits its first test with a real one. The chat page is planned. A working documentation build tests only this manual.
+implemented. So are :doc:`Genie <genie>`, the chat assistant, and its :doc:`web app <web>`.
+A working documentation build tests only this manual.
